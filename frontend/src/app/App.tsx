@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
-import { ProtectedRoute, PublicOnlyRoute } from '../auth/RouteGuards';
+import { AdminRoute, ProtectedRoute, PublicOnlyRoute } from '../auth/RouteGuards';
 import AppShell from '../components/AppShell';
 import BookDetailsDialog from '../components/BookDetailsDialog';
 import { starterBooks, starterPosts, type Book, type CommunityPost } from '../features/library/model';
@@ -9,6 +9,7 @@ import DashboardPage from '../pages/DashboardPage';
 import FavoritePage from '../pages/FavoritePage';
 import HomePage from '../pages/HomePage';
 import LoginPage from '../pages/LoginPage';
+import AdminDashboardPage from '../pages/AdminDashboardPage';
 
 type OpenBook = { id: string; tab: 'details' | 'chat' } | null;
 
@@ -93,6 +94,9 @@ export default function App() {
             onToggleBook={(id) => setSavedBookIds((items) => toggleItem(items, id))}
             onOpenBook={openBookDetails}
           />)} />
+        </Route>
+        <Route element={<AdminRoute />}>
+          <Route path="/admin" element={<AdminDashboardPage />} />
         </Route>
         <Route path="*" element={<Navigate to={user ? '/home' : '/login'} replace />} />
       </Routes>

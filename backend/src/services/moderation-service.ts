@@ -2,8 +2,40 @@ import type { BookRightsStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { publicUserSelect } from './auth-service.js';
 
-export async function listBooksForModeration(rightsStatus: BookRightsStatus, page: number, limit: number) {
-  const where = { rightsStatus };
+export async function getAdminDashboardStats() {
+  const [totalUsers, totalBooks, pendingModeration] = await prisma.$transaction([
+    prisma.user.count(),
+    prisma.book.count(),
+    prisma.book.count({ where: { rightsStatus: 'PENDING_REVIEW' } }),
+  ]);
+  return { totalUsers, totalBooks, pendingModeration };
+}
+
+export async function listAdminUsers(input: { q?: string; page: number; limit: number }) {
+  const where = input.q ? {
+    OR: [
+      { name: { contains: input.q } },
+      { email: { contains: input.q } },
+    ],
+  } : {};
+  const [users, total] = await prisma.$transaction([
+    prisma.user.findMany({
+      where,
+      select: { id: true, name: true, email: true, role: true, isDisabled: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+      skip: (input.page - 1) * input.limit,
+      take: input.limit,
+    }),
+    prisma.user.count({ where }),
+  ]);
+  return { users, pagination: { page: input.page, limit: input.limit, total, pages: Math.ceil(total / input.limit) } };
+}
+
+export async function listBooksForModeration(rightsStatus: BookRightsStatus | null, q: string | undefined, page: number, limit: number) {
+  const where = {
+    ...(rightsStatus ? { rightsStatus } : {}),
+    ...(q ? { OR: [{ title: { contains: q } }, { author: { contains: q } }] } : {}),
+  };
   const [books, total] = await prisma.$transaction([
     prisma.book.findMany({
       where,

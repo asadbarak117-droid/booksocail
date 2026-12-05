@@ -6,10 +6,11 @@ export type UserProfile = {
   name: string;
   email: string;
   bio: string | null;
+  role: 'USER' | 'ADMIN';
   createdAt: string;
   updatedAt: string;
 };
-export type AuthResponse = { user: UserProfile; accessToken: string };
+export type AuthResponse = { user: Omit<UserProfile, 'role'>; accessToken: string };
 
 export const AUTH_EXPIRED_EVENT = 'bookscial:auth-expired';
 let accessToken: string | null = null;

@@ -13,6 +13,15 @@ export function ProtectedRoute() {
   return <Outlet />;
 }
 
+export function AdminRoute() {
+  const { user, isLoading } = useAuth();
+  const location = useLocation();
+  if (isLoading) return <SessionLoading />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
+  if (user.role !== 'ADMIN') return <Navigate to="/home" replace />;
+  return <Outlet />;
+}
+
 export function PublicOnlyRoute() {
   const { user, isLoading } = useAuth();
   if (isLoading) return <SessionLoading />;
