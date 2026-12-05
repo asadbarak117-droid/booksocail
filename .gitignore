@@ -12,3 +12,4 @@ backend/src/generated/
 *.sql
 *.dump
 *.tmp
+!backend/prisma/migrations/**/migration.sql

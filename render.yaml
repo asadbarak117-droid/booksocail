@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: bookscial-api
+    runtime: node
+    buildCommand: npm ci --include=dev && npm run prisma:generate --workspace backend && npm run build --workspace backend
+    startCommand: npm start --workspace backend
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_URL
+        sync: false
+      - key: ACCESS_TOKEN_TTL_SECONDS
+        value: "900"
+      - key: SESSION_IDLE_DAYS
+        value: "30"
+      - key: SESSION_MAX_DAYS
+        value: "90"
+      - key: SESSION_COOKIE_SAME_SITE
+        value: none

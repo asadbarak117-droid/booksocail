@@ -26,7 +26,15 @@ export async function listPublishedBooks(input: { q?: string | undefined; catego
     prisma.book.findMany({ where, include: bookRelations, orderBy: { createdAt: 'desc' }, skip: (input.page - 1) * input.limit, take: input.limit }),
     prisma.book.count({ where }),
   ]);
-  return { books, pagination: { page: input.page, limit: input.limit, total, pages: Math.ceil(total / input.limit) } };
+  const ratings = books.length ? await prisma.bookRating.groupBy({
+    by: ['bookId'],
+    where: { bookId: { in: books.map((book) => book.id) } },
+    _avg: { value: true },
+    _count: { _all: true },
+  }) : [];
+  const ratingByBookId = new Map(ratings.map((rating) => [rating.bookId, { average: rating._avg.value ?? 0, count: rating._count._all }]));
+  const booksWithRatings = books.map((book) => ({ ...book, rating: ratingByBookId.get(book.id)?.average ?? 0, ratingCount: ratingByBookId.get(book.id)?.count ?? 0 }));
+  return { books: booksWithRatings, pagination: { page: input.page, limit: input.limit, total, pages: Math.ceil(total / input.limit) } };
 }
 
 export async function listOwnedBooks(userId: string, page: number, limit: number) {

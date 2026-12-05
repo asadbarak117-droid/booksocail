@@ -47,15 +47,15 @@ export default function AdminDashboardPage() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [books, setBooks] = useState<AdminBook[]>([]);
   const [pagination, setPagination] = useState<Pagination | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [completedRequest, setCompletedRequest] = useState('');
+  const requestKey = `${section}:${page}:${search}:${reloadKey}`;
+  const isLoading = section !== 'settings' && completedRequest !== requestKey;
 
   useEffect(() => {
     let active = true;
-    setError('');
     if (section === 'settings') return () => { active = false; };
-    setIsLoading(true);
     const params = new URLSearchParams({ page: String(page), limit: '10' });
     if (search.trim()) params.set('q', search.trim());
     const task = section === 'overview'
@@ -64,14 +64,15 @@ export default function AdminDashboardPage() {
         ? apiRequest<ListResponse<AdminUser, 'users'>>({ method: 'GET', url: `/admin/users?${params}` }).then((value) => { if (active) { setUsers(value.users); setPagination(value.pagination); } })
         : apiRequest<ListResponse<AdminBook, 'books'>>({ method: 'GET', url: `/admin/books?${params}${section === 'moderation' ? '&rightsStatus=PENDING_REVIEW' : '&rightsStatus=ALL'}` }).then((value) => { if (active) { setBooks(value.books); setPagination(value.pagination); } });
     void task.catch((requestError: unknown) => { if (active) setError(getApiErrorMessage(requestError, 'This section could not be loaded.')); })
-      .finally(() => { if (active) setIsLoading(false); });
+      .finally(() => { if (active) setCompletedRequest(requestKey); });
     return () => { active = false; };
-  }, [section, page, search, reloadKey]);
+  }, [section, page, search, reloadKey, requestKey]);
 
   function changeSection(value: Section) {
     setSection(value);
     setSearch('');
     setPage(1);
+    setError('');
     setSidebarOpen(false);
   }
 
@@ -125,7 +126,7 @@ export default function AdminDashboardPage() {
       <main className="admin-main">
         <header className="admin-topbar"><button className="admin-menu-button" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Menu size={21} /></button><div className="admin-breadcrumb">BOOKSCIAL <span>/</span> ADMIN</div><div className="admin-topbar-user"><span className="admin-status-dot" />Admin access</div></header>
         <div className="admin-content">
-          <div className="admin-page-heading"><div><span className="admin-eyebrow">ADMIN WORKSPACE</span><h1>{copy.title}</h1><p>{copy.description}</p></div>{section !== 'overview' && section !== 'settings' && <label className="admin-search"><Search size={17} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder={section === 'users' ? 'Search name or email' : 'Search title or author'} aria-label="Search this section" /></label>}</div>
+          <div className="admin-page-heading"><div><span className="admin-eyebrow">ADMIN WORKSPACE</span><h1>{copy.title}</h1><p>{copy.description}</p></div>{section !== 'overview' && section !== 'settings' && <label className="admin-search"><Search size={17} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); setError(''); }} placeholder={section === 'users' ? 'Search name or email' : 'Search title or author'} aria-label="Search this section" /></label>}</div>
 
           {error && <div className="admin-alert" role="alert">{error}</div>}
           {isLoading && <div className="admin-loading" role="status">Loading {section}…</div>}
@@ -141,7 +142,7 @@ export default function AdminDashboardPage() {
 
           {!isLoading && section === 'users' && <section className="admin-panel"><PanelTitle title="Reader accounts" meta={pagination ? `${pagination.total} accounts` : ''} /><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Reader</th><th>Role</th><th>Joined</th><th>Account</th><th><span className="sr-only">Action</span></th></tr></thead><tbody>{users.map((target) => <tr key={target.id}><td><strong>{target.name}</strong><small>{target.email}</small></td><td><span className={`admin-role-badge ${target.role === 'ADMIN' ? 'is-admin' : ''}`}>{target.role}</span></td><td>{formatDate(target.createdAt)}</td><td><span className={`admin-account-status ${target.isDisabled ? 'is-disabled' : ''}`}><i />{target.isDisabled ? 'Disabled' : 'Active'}</span></td><td><button className="admin-row-action" disabled={busyId === target.id || (target.id === user?.id && !target.isDisabled)} onClick={() => void updateUserStatus(target)}>{target.isDisabled ? <><Check size={14} /> Enable</> : <><Ban size={14} /> Disable</>}</button></td></tr>)}{users.length === 0 && <EmptyRow columns={5} message="No reader accounts found." />}</tbody></table></div><PaginationControls pagination={pagination} onPage={setPage} /></section>}
 
-          {!isLoading && (section === 'books' || section === 'moderation') && <section className="admin-panel"><PanelTitle title={section === 'books' ? 'Library catalogue' : 'Awaiting review'} meta={pagination ? `${pagination.total} books` : ''} /><div className="admin-table-wrap"><table className="admin-table admin-books-table"><thead><tr><th>Book</th><th>Reader</th><th>Category</th><th>Rights status</th>{section === 'moderation' && <th>Review</th>}</tr></thead><tbody>{books.map((book) => <tr key={book.id}><td><strong>{book.title}</strong><small>by {book.author}</small></td><td><strong>{book.owner.name}</strong><small>{book.owner.email}</small></td><td>{book.category}</td><td><span className={`admin-book-status status-${book.rightsStatus.toLowerCase()}`}>{statusLabel(book.rightsStatus)}</span></td>{section === 'moderation' && <td><div className="admin-review-actions"><button aria-label={`Authorize ${book.title}`} title="Authorize" disabled={busyId === book.id} onClick={() => void updateBookStatus(book, 'AUTHORIZED')}><Check size={15} /></button><button aria-label={`Mark ${book.title} public domain`} title="Public domain" disabled={busyId === book.id} onClick={() => void updateBookStatus(book, 'PUBLIC_DOMAIN')}><BookOpen size={15} /></button><button aria-label={`Remove ${book.title}`} title="Remove" disabled={busyId === book.id} onClick={() => void updateBookStatus(book, 'REMOVED')}><Ban size={15} /></button></div></td>}</tr>)}{books.length === 0 && <EmptyRow columns={section === 'moderation' ? 5 : 4} message={section === 'moderation' ? 'There are no books waiting for review.' : 'No books found.'} />}</tbody></table></div><PaginationControls pagination={pagination} onPage={setPage} /></section>}
+          {!isLoading && (section === 'books' || section === 'moderation') && <section className="admin-panel"><PanelTitle title={section === 'books' ? 'Library catalogue' : 'Awaiting review'} meta={pagination ? `${pagination.total} books` : ''} /><div className="admin-table-wrap"><table className="admin-table admin-books-table"><thead><tr><th>Book</th><th>Reader</th><th>Category</th><th>Rights status</th>{section === 'moderation' && <th>Review</th>}</tr></thead><tbody>{books.map((book) => <tr key={book.id}><td><strong>{book.title}</strong><small>by {book.author}</small></td><td><strong>{book.owner.name}</strong><small>{book.owner.email}</small></td><td>{book.category}</td><td><span className={`admin-book-status status-${book.rightsStatus.toLowerCase()}`}>{statusLabel(book.rightsStatus)}</span></td>{section === 'moderation' && <td><div className="admin-review-actions"><button aria-label={`Authorize ${book.title}`} title="Authorize" disabled={busyId === book.id} onClick={() => void updateBookStatus(book, 'AUTHORIZED')}><Check size={15} /></button><button aria-label={`Mark ${book.title} licensed`} title="Licensed" disabled={busyId === book.id} onClick={() => void updateBookStatus(book, 'LICENSED')}><ShieldCheck size={15} /></button><button aria-label={`Mark ${book.title} public domain`} title="Public domain" disabled={busyId === book.id} onClick={() => void updateBookStatus(book, 'PUBLIC_DOMAIN')}><BookOpen size={15} /></button><button aria-label={`Remove ${book.title}`} title="Remove" disabled={busyId === book.id} onClick={() => void updateBookStatus(book, 'REMOVED')}><Ban size={15} /></button></div></td>}</tr>)}{books.length === 0 && <EmptyRow columns={section === 'moderation' ? 5 : 4} message={section === 'moderation' ? 'There are no books waiting for review.' : 'No books found.'} />}</tbody></table></div><PaginationControls pagination={pagination} onPage={setPage} /></section>}
 
           {!isLoading && section === 'settings' && <section className="admin-panel admin-settings-panel"><PanelTitle title="Administrator profile" meta="Account" /><div className="admin-settings-profile"><span className="admin-settings-avatar">{user?.name.slice(0, 1).toUpperCase() ?? 'A'}</span><div><strong>{user?.name}</strong><span>{user?.email}</span></div><span className="admin-role-badge is-admin">ADMIN</span></div><div className="admin-settings-note"><ShieldCheck size={19} /><div><strong>Protected administrator access</strong><p>This workspace is restricted to accounts with the ADMIN role. Public registration and profile editing cannot grant admin privileges.</p></div></div></section>}
         </div>

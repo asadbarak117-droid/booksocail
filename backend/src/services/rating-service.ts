@@ -9,6 +9,13 @@ export async function getBookRatingSummary(bookId: string) {
   return { average: aggregate._avg.value ?? 0, count: aggregate._count._all };
 }
 
+export async function getUserBookRating(userId: string, bookId: string) {
+  const book = await prisma.book.findFirst({ where: { id: bookId, rightsStatus: { in: publishedRights } }, select: { id: true } });
+  if (!book) throw new AppError(404, 'Book not found');
+  const rating = await prisma.bookRating.findUnique({ where: { userId_bookId: { userId, bookId } }, select: { value: true } });
+  return { rating: rating?.value ?? null };
+}
+
 export async function upsertBookRating(userId: string, bookId: string, value: number) {
   const book = await prisma.book.findFirst({ where: { id: bookId, rightsStatus: { in: publishedRights } }, select: { id: true } });
   if (!book) throw new AppError(404, 'Book not found');

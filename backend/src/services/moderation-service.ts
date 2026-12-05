@@ -11,7 +11,7 @@ export async function getAdminDashboardStats() {
   return { totalUsers, totalBooks, pendingModeration };
 }
 
-export async function listAdminUsers(input: { q?: string; page: number; limit: number }) {
+export async function listAdminUsers(input: { q?: string | undefined; page: number; limit: number }) {
   const where = input.q ? {
     OR: [
       { name: { contains: input.q } },
