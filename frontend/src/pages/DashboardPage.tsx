@@ -9,6 +9,7 @@ type DashboardPageProps = {
   name: string;
   bio: string;
   books: Book[];
+  myBookIds: string[];
   savedBookIds: string[];
   ratings: Record<string, number>;
   onUpdateProfile: (name: string, bio: string) => Promise<void>;
@@ -24,7 +25,7 @@ export default function DashboardPage(props: DashboardPageProps) {
   const [draftBio, setDraftBio] = useState(props.bio);
   const [profileError, setProfileError] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
-  const publishedBooks = useMemo(() => props.books.filter((book) => book.owner === 'You'), [props.books]);
+  const publishedBooks = useMemo(() => props.books.filter((book) => props.myBookIds.includes(book.id)), [props.books, props.myBookIds]);
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,7 +69,7 @@ export default function DashboardPage(props: DashboardPageProps) {
           <div><span className="eyebrow">YOUR CONTRIBUTION</span><h2>Books you’ve <em>shared.</em></h2></div>
           <button className="button button-dark" onClick={() => setShowAddBook(true)}><BookPlus size={16} /> Add a book</button>
         </div>
-        {publishedBooks.length > 0 ? <div className="book-grid dashboard-book-grid">{publishedBooks.map((book, index) => <div className={`book-grid-item book-grid-item-${index % 3}`} key={book.id}><BookCard book={book} saved={props.savedBookIds.includes(book.id)} personalRating={props.ratings[book.id]} onToggleFavorite={props.onToggleBook} onOpen={props.onOpenBook} /></div>)}</div> : <div className="dashboard-empty-state"><span className="dashboard-empty-illustration"><LibraryBig size={28} /><span>✳</span></span><div><span className="eyebrow">THE SHELF IS YOURS TO FILL</span><h3>Pass a good book along.</h3><p>Add a book you love and help another reader find their next favorite.</p></div><button className="button button-outline" onClick={() => setShowAddBook(true)}><BookPlus size={15} /> Share your first book</button></div>}
+        {publishedBooks.length > 0 ? <div className="book-grid dashboard-book-grid">{publishedBooks.map((book, index) => <div className={`book-grid-item book-grid-item-${index % 3}`} key={book.id}><BookCard book={book} saved={props.savedBookIds.includes(book.id)} onToggleFavorite={props.onToggleBook} onOpen={props.onOpenBook} /></div>)}</div> : <div className="dashboard-empty-state"><span className="dashboard-empty-illustration"><LibraryBig size={28} /><span>✳</span></span><div><span className="eyebrow">THE SHELF IS YOURS TO FILL</span><h3>Pass a good book along.</h3><p>Add a book you love and help another reader find their next favorite.</p></div><button className="button button-outline" onClick={() => setShowAddBook(true)}><BookPlus size={15} /> Share your first book</button></div>}
       </section>
 
       <section className="dashboard-note"><Sparkles size={17} /><p>Every shared story makes the library a little bigger.</p><span>THANKS FOR BEING HERE</span><ArrowUpRight size={16} /></section>

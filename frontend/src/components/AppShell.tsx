@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 type AppShellProps = {
   children: ReactNode;
   readerName: string;
+  isAuthenticated: boolean;
   query: string;
   onQueryChange: (value: string) => void;
   onLogout: () => void;
@@ -16,7 +17,7 @@ const navigation = [
   { to: '/dashboard', label: 'Dashboard', icon: UserRound },
 ];
 
-export default function AppShell({ children, readerName, query, onQueryChange, onLogout }: AppShellProps) {
+export default function AppShell({ children, readerName, isAuthenticated, query, onQueryChange, onLogout }: AppShellProps) {
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -40,11 +41,11 @@ export default function AppShell({ children, readerName, query, onQueryChange, o
           <span className="sidebar-note-caption">A NOTE TO OUR READERS</span>
         </div>
 
-        <button className="sidebar-account" onClick={onLogout}>
+        {isAuthenticated && <button className="sidebar-account" onClick={onLogout}>
           <span className="avatar avatar-you">{readerName.slice(0, 1).toUpperCase()}</span>
           <span className="account-copy"><strong>{readerName}</strong><small>Reader profile</small></span>
           <LogOut size={16} />
-        </button>
+        </button>}
       </aside>
 
       <div className="main-column">
@@ -58,7 +59,7 @@ export default function AppShell({ children, readerName, query, onQueryChange, o
           <div className="topbar-actions">
             <button className="icon-button notification-button" aria-label="Notifications"><Bell size={19} /><span /></button>
             <span className="topbar-divider" />
-            <button className="topbar-reader" type="button" onClick={onLogout} aria-label={`Sign out, ${readerName}`}><span className="avatar avatar-you">{readerName.slice(0, 1).toUpperCase()}</span><span>{readerName}</span></button>
+            {isAuthenticated && <button className="topbar-reader" type="button" onClick={onLogout} aria-label={`Sign out, ${readerName}`}><span className="avatar avatar-you">{readerName.slice(0, 1).toUpperCase()}</span><span>{readerName}</span></button>}
           </div>
         </header>
         <main className="page-content">{children}</main>

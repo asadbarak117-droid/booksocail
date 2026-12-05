@@ -20,7 +20,7 @@ The root `vercel.json` configures these build values and rewrites SPA routes, in
 Create a Node web service from the same repository. `render.yaml` contains the prepared commands and environment variable names. Its auto-deploy setting is disabled.
 
 - Root Directory: repository root (`.`), so npm can access the root workspace lockfile and both packages.
-- Build Command: `npm ci --include=dev && npm run prisma:generate --workspace backend && npm run build --workspace backend`
+- Build Command: `npm ci --include=dev && npm run prisma:generate --workspace backend && npm run admin:promote-first:typecheck --workspace backend && npm run build --workspace backend`
 - Start Command: `npm start --workspace backend`
 - Health Check Path: `/api/health`
 - Do not configure a Pre-Deploy Command for migrations until production migration approval is given.
@@ -31,6 +31,7 @@ Set these variables in the Render service dashboard:
 - `JWT_SECRET`: a newly generated random value of at least 32 characters; Render's generated value is suitable.
 - `CLIENT_URL`: the exact deployed frontend origin, including scheme and hostname but no path (for example, `https://www.example.com`). Do not use `*` with credentialed CORS.
 - `NODE_ENV=production`
+- `NODE_VERSION=24.22.1`
 - `SESSION_COOKIE_SAME_SITE=none`
 - `ACCESS_TOKEN_TTL_SECONDS=900`
 - `SESSION_IDLE_DAYS=30`

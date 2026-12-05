@@ -106,7 +106,7 @@ export default function AdminDashboardPage() {
 
   async function signOut() {
     await logout();
-    navigate('/login', { replace: true });
+    navigate('/home', { replace: true });
   }
 
   const copy = sectionCopy[section];

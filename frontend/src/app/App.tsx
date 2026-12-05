@@ -37,6 +37,7 @@ function toggleItem(items: string[], value: string) {
 export default function App() {
   const { user, logout, updateProfile } = useAuth();
   const [books, setBooks] = useState<Book[]>([]);
+  const [myBookIds, setMyBookIds] = useState<string[]>([]);
   const [posts, setPosts] = useState(starterPosts);
   const [savedBookIds, setSavedBookIds] = useState<string[]>([]);
   const [savedPostIds, setSavedPostIds] = useState(['post-reading-ritual']);
@@ -47,6 +48,7 @@ export default function App() {
 
   const selectedBook = useMemo(() => books.find((book) => book.id === openBook?.id), [books, openBook]);
   const readerName = user?.name ?? 'Reader';
+  const userId = user?.id;
 
   useEffect(() => {
     let active = true;
@@ -58,8 +60,10 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    if (!user) {
-      setSavedBookIds([]);
+    setSavedBookIds([]);
+    setMyBookIds([]);
+    setRatings({});
+    if (!userId) {
       return () => { active = false; };
     }
     void apiRequest<{ favorites: { book: ApiBook }[] }>({ method: 'GET', url: '/favorites?limit=100' })
@@ -70,11 +74,20 @@ export default function App() {
         setBooks((current) => [...new Map([...current, ...favoriteBooks].map((book) => [book.id, book])).values()]);
       })
       .catch(() => { if (active) setSavedBookIds([]); });
+    void apiRequest<{ books: ApiBook[] }>({ method: 'GET', url: '/books/mine?limit=100' })
+      .then(({ books: result }) => {
+        if (!active) return;
+        const ownedBooks = result.map(toBook);
+        setMyBookIds(ownedBooks.map((book) => book.id));
+        setBooks((current) => [...new Map([...current, ...ownedBooks].map((book) => [book.id, book])).values()]);
+      })
+      .catch(() => { if (active) setMyBookIds([]); });
     return () => { active = false; };
-  }, [user?.id]);
+  }, [userId]);
 
   function openBookDetails(book: Book, tab: 'details' | 'chat' = 'details') {
     setOpenBook({ id: book.id, tab });
+    if (!userId) return;
     void apiRequest<{ rating: number | null }>({ method: 'GET', url: `/ratings/${encodeURIComponent(book.id)}/mine` })
       .then(({ rating }) => setRatings((current) => {
         const next = { ...current };
@@ -114,10 +127,11 @@ export default function App() {
 
   function addBook(book: Book) {
     setBooks((current) => [book, ...current]);
+    setMyBookIds((current) => [...new Set([...current, book.id])]);
   }
 
   const withShell = (content: React.ReactNode) => (
-    <AppShell readerName={readerName} query={query} onQueryChange={setQuery} onLogout={() => { void logout(); }}>
+    <AppShell readerName={readerName} isAuthenticated={Boolean(user)} query={query} onQueryChange={setQuery} onLogout={() => { void logout(); }}>
       {content}
     </AppShell>
   );
@@ -125,28 +139,26 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<PublicOnlyRoute />}>
-          <Route path="/login" element={<LoginPage mode="login" />} />
-          <Route path="/register" element={<LoginPage mode="register" />} />
-        </Route>
-        <Route element={<ProtectedRoute />}>
-          <Route path="/home" element={withShell(<HomePage
-            books={books} posts={posts} savedBookIds={savedBookIds} savedPostIds={savedPostIds} likedPostIds={likedPostIds} ratings={ratings} query={query} readerName={readerName}
+        <Route path="/" element={<Navigate to="/home" replace />} />
+        <Route path="/home" element={withShell(<HomePage
+            books={books} posts={posts} savedBookIds={savedBookIds} savedPostIds={savedPostIds} likedPostIds={likedPostIds} query={query} readerName={readerName}
+            isAuthenticated={Boolean(user)}
             onToggleBook={toggleBookFavorite}
             onTogglePost={(id) => setSavedPostIds((items) => toggleItem(items, id))}
             onLikePost={(id) => setLikedPostIds((items) => toggleItem(items, id))}
             onOpenBook={openBookDetails}
             onCreatePost={addPost}
           />)} />
+        <Route element={<ProtectedRoute />}>
           <Route path="/favorite" element={withShell(<FavoritePage
-            books={books} posts={posts} savedBookIds={savedBookIds} savedPostIds={savedPostIds} likedPostIds={likedPostIds} ratings={ratings} query={query}
+            books={books} posts={posts} savedBookIds={savedBookIds} savedPostIds={savedPostIds} likedPostIds={likedPostIds} query={query}
             onToggleBook={toggleBookFavorite}
             onTogglePost={(id) => setSavedPostIds((items) => toggleItem(items, id))}
             onLikePost={(id) => setLikedPostIds((items) => toggleItem(items, id))}
             onOpenBook={openBookDetails}
           />)} />
           <Route path="/dashboard" element={withShell(<DashboardPage
-            name={readerName} bio={user?.bio ?? ''} books={books} savedBookIds={savedBookIds} ratings={ratings}
+            name={readerName} bio={user?.bio ?? ''} books={books} myBookIds={myBookIds} savedBookIds={savedBookIds} ratings={ratings}
             onUpdateProfile={updateProfile}
             onAddBook={addBook}
             onToggleBook={(id) => setSavedBookIds((items) => toggleItem(items, id))}
@@ -156,10 +168,14 @@ export default function App() {
         <Route element={<AdminRoute />}>
           <Route path="/admin" element={<AdminDashboardPage />} />
         </Route>
-        <Route path="*" element={<Navigate to={user ? '/home' : '/login'} replace />} />
+        <Route element={<PublicOnlyRoute />}>
+          <Route path="/login" element={<LoginPage mode="login" />} />
+          <Route path="/register" element={<LoginPage mode="register" />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/home" replace />} />
       </Routes>
       {selectedBook && openBook && <BookDetailsDialog
-        book={selectedBook} initialTab={openBook.tab} personalRating={ratings[selectedBook.id]}
+        book={selectedBook} initialTab={openBook.tab} personalRating={ratings[selectedBook.id]} isAuthenticated={Boolean(user)}
         onClose={() => setOpenBook(null)}
             onRate={rateBook}
       />}

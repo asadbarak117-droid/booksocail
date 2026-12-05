@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { BookOpenText, Building2, CalendarDays, Languages, MessageCircle, Send, ShieldCheck, Star, Tag, Trash2, X } from 'lucide-react';
+import { BookOpenText, Building2, CalendarDays, Languages, MessageCircle, Send, Star, Tag, Trash2, X } from 'lucide-react';
 import { useAuth } from '../auth/useAuth';
 import type { Book } from '../features/library/model';
 import BookCover from './BookCover';
@@ -10,11 +10,12 @@ type BookDetailsDialogProps = {
   book: Book;
   initialTab: 'details' | 'chat';
   personalRating?: number;
+  isAuthenticated: boolean;
   onClose: () => void;
   onRate: (bookId: string, rating: number) => void;
 };
 
-export default function BookDetailsDialog({ book, initialTab, personalRating, onClose, onRate }: BookDetailsDialogProps) {
+export default function BookDetailsDialog({ book, initialTab, personalRating, isAuthenticated, onClose, onRate }: BookDetailsDialogProps) {
   const { user } = useAuth();
   const [tab, setTab] = useState(initialTab);
   const [draft, setDraft] = useState('');
@@ -22,7 +23,9 @@ export default function BookDetailsDialog({ book, initialTab, personalRating, on
   const [roomId, setRoomId] = useState<string | null>(null);
   const [rating, setRating] = useState({ average: book.rating, count: book.ratingCount });
   const [chatError, setChatError] = useState('');
-  const [chatLoading, setChatLoading] = useState(false);
+  const [loadedChat, setLoadedChat] = useState('');
+  const chatLoadKey = `${book.id}:chat`;
+  const chatLoading = tab === 'chat' && loadedChat !== chatLoadKey;
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
@@ -40,10 +43,8 @@ export default function BookDetailsDialog({ book, initialTab, personalRating, on
   }, [book.id]);
 
   useEffect(() => {
-    if (tab !== 'chat') return;
+    if (tab !== 'chat' || !isAuthenticated) return;
     let active = true;
-    setChatLoading(true);
-    setChatError('');
     void apiRequest<{ room: { id: string } }>({ method: 'GET', url: `/chat/books/${encodeURIComponent(book.id)}/room` })
       .then(async ({ room }) => {
         if (!active) return;
@@ -52,9 +53,9 @@ export default function BookDetailsDialog({ book, initialTab, personalRating, on
         if (active) setMessages(response.messages);
       })
       .catch((error: unknown) => { if (active) setChatError(getApiErrorMessage(error, 'The discussion could not be loaded.')); })
-      .finally(() => { if (active) setChatLoading(false); });
+      .finally(() => { if (active) setLoadedChat(chatLoadKey); });
     return () => { active = false; };
-  }, [tab, book.id]);
+  }, [tab, book.id, chatLoadKey, isAuthenticated]);
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -87,7 +88,7 @@ export default function BookDetailsDialog({ book, initialTab, personalRating, on
         <button className="dialog-close" onClick={onClose} aria-label="Close book details"><X size={19} /></button>
         <div className="dialog-tabs" role="tablist" aria-label={`${book.title} sections`}>
           <button role="tab" aria-selected={tab === 'details'} className={tab === 'details' ? 'active' : ''} onClick={() => setTab('details')}><BookOpenText size={16} /> Details</button>
-          <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'active' : ''} onClick={() => setTab('chat')}><MessageCircle size={16} /> Chat Room</button>
+          {isAuthenticated && <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'active' : ''} onClick={() => { setChatError(''); setTab('chat'); }}><MessageCircle size={16} /> Chat Room</button>}
         </div>
         {tab === 'details' ? <div className="detail-dialog-body">
           <div className="detail-cover-wrap"><BookCover book={book} className="detail-cover" /><span className="detail-cover-caption">SHARED BY {book.owner.toUpperCase()}</span></div>
@@ -102,14 +103,14 @@ export default function BookDetailsDialog({ book, initialTab, personalRating, on
               <span><Tag size={15} /><small>Category</small><strong>{book.category}</strong></span>
               <span><Languages size={15} /><small>Language</small><strong>{book.language}</strong></span>
             </div>
-            <div className="reader-rating-block">
+            {isAuthenticated && <div className="reader-rating-block">
               <div><span className="eyebrow">READER RATING</span><strong className="rating-large">{rating.count ? rating.average.toFixed(1) : '—'}<small>/ 3</small></strong><span className="rating-count">{rating.count ? `${rating.count} reader ratings` : 'Be the first to rate'}</span></div>
               <div className="rate-controls" aria-label="Rate from one to three stars">
                 {[1, 2, 3].map((value) => <button key={value} className={`rate-star ${personalRating && personalRating >= value ? 'selected' : ''}`} aria-label={`Rate ${value} out of 3 stars`} aria-pressed={personalRating === value} onClick={() => onRate(book.id, value)}><Star size={21} fill={personalRating && personalRating >= value ? 'currentColor' : 'none'} /></button>)}
                 <span>{personalRating ? 'Your rating' : 'Rate this book'}</span>
               </div>
-            </div>
-            <button className="button button-dark detail-chat-cta" onClick={() => setTab('chat')}><MessageCircle size={16} /> Visit the book’s Chat Room</button>
+            </div>}
+            {isAuthenticated && <button className="button button-dark detail-chat-cta" onClick={() => setTab('chat')}><MessageCircle size={16} /> Visit the book’s Chat Room</button>}
           </div>
         </div> : <div className="chat-dialog-body">
           <div className="chat-room-heading"><span className="chat-room-icon"><MessageCircle size={19} /></span><div><span className="eyebrow">A ROOM FOR THIS STORY</span><h2 id="book-dialog-title">{book.title}</h2></div></div>

@@ -11,9 +11,9 @@ type HomePageProps = {
   savedBookIds: string[];
   savedPostIds: string[];
   likedPostIds: string[];
-  ratings: Record<string, number>;
   query: string;
   readerName: string;
+  isAuthenticated: boolean;
   onToggleBook: (id: string) => void;
   onTogglePost: (id: string) => void;
   onLikePost: (id: string) => void;
@@ -69,7 +69,7 @@ export default function HomePage(props: HomePageProps) {
         </div>
         {filteredBooks.length > 0 ? <div className="book-grid">
           {filteredBooks.map((book, index) => <div className={`book-grid-item book-grid-item-${index % 3}`} key={book.id}>
-            <BookCard book={book} saved={props.savedBookIds.includes(book.id)} personalRating={props.ratings[book.id]} onToggleFavorite={props.onToggleBook} onOpen={props.onOpenBook} />
+            <BookCard book={book} saved={props.savedBookIds.includes(book.id)} isAuthenticated={props.isAuthenticated} onToggleFavorite={props.onToggleBook} onOpen={props.onOpenBook} />
           </div>)}
         </div> : <div className="empty-state compact-empty"><span className="empty-icon"><Feather size={22} /></span><h3>No books on this shelf just yet.</h3><p>Try another search or category.</p></div>}
       </section>

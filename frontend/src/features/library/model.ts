@@ -160,10 +160,6 @@ export const starterPosts: CommunityPost[] = [
   },
 ];
 
-export function getVisibleRating(book: Book, personalRating?: number) {
-  if (!personalRating) return { average: book.rating, count: book.ratingCount };
-  return {
-    average: (book.rating * book.ratingCount + personalRating) / (book.ratingCount + 1),
-    count: book.ratingCount + 1,
-  };
+export function getVisibleRating(book: Book) {
+  return { average: book.rating, count: book.ratingCount };
 }

@@ -24,7 +24,14 @@ export function AdminRoute() {
 
 export function PublicOnlyRoute() {
   const { user, isLoading } = useAuth();
+  const location = useLocation();
   if (isLoading) return <SessionLoading />;
-  if (user) return <Navigate to="/home" replace />;
+  if (user) {
+    const from = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from;
+    const destination = from?.pathname?.startsWith('/') && !from.pathname.startsWith('//')
+      ? `${from.pathname}${from.search ?? ''}${from.hash ?? ''}`
+      : '/home';
+    return <Navigate to={destination} replace />;
+  }
   return <Outlet />;
 }

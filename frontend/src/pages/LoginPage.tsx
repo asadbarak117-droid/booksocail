@@ -42,8 +42,11 @@ export default function LoginPage({ mode }: LoginPageProps) {
       if (isRegistration) await register({ name: name.trim(), email: email.trim(), password });
       else await login({ email: email.trim(), password });
 
-      const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-      navigate(from?.startsWith('/') ? from : '/home', { replace: true });
+      const from = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from;
+      const destination = from?.pathname?.startsWith('/') && !from.pathname.startsWith('//')
+        ? `${from.pathname}${from.search ?? ''}${from.hash ?? ''}`
+        : '/home';
+      navigate(destination, { replace: true });
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, isRegistration ? 'We could not create your account. Please try again.' : 'We could not sign you in. Please try again.'));
     } finally {
@@ -94,7 +97,7 @@ export default function LoginPage({ mode }: LoginPageProps) {
             <button className="button button-primary login-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? (isRegistration ? 'Creating account…' : 'Signing in…') : (isRegistration ? 'Create account' : 'Sign in')} {!isSubmitting && <ArrowRight size={17} />}</button>
           </form>
           <div className="login-separator"><span />A PLACE FOR EVERY READER<span /></div>
-          <p className="login-bottom-note">{isRegistration ? 'Already have an account?' : 'New to the library?'} <Link to={isRegistration ? '/login' : '/register'}>{isRegistration ? 'Sign in' : 'Create an account'}</Link></p>
+          <p className="login-bottom-note">{isRegistration ? 'Already have an account?' : 'New to the library?'} <Link to={isRegistration ? '/login' : '/register'} state={location.state}>{isRegistration ? 'Sign in' : 'Create an account'}</Link></p>
         </div>
         <div className="login-panel-footer"><span>© BOOKSCIAL</span><span>MADE FOR CURIOUS MINDS</span></div>
       </section>
