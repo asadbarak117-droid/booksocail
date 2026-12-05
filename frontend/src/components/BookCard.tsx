@@ -6,12 +6,11 @@ import BookCover from './BookCover';
 type BookCardProps = {
   book: Book;
   saved: boolean;
-  isAuthenticated?: boolean;
   onToggleFavorite: (bookId: string) => void;
   onOpen: (book: Book, tab?: 'details' | 'chat') => void;
 };
 
-export default function BookCard({ book, saved, isAuthenticated = true, onToggleFavorite, onOpen }: BookCardProps) {
+export default function BookCard({ book, saved, onToggleFavorite, onOpen }: BookCardProps) {
   const rating = getVisibleRating(book);
   return (
     <article className="book-card">
@@ -19,14 +18,14 @@ export default function BookCard({ book, saved, isAuthenticated = true, onToggle
         <button className="cover-open" onClick={() => onOpen(book)} aria-label={`Open details for ${book.title}`}>
           <BookCover book={book} />
         </button>
-        {isAuthenticated && <button
+        <button
           className={`save-button ${saved ? 'is-saved' : ''}`}
           onClick={() => onToggleFavorite(book.id)}
           aria-label={saved ? `Remove ${book.title} from favorites` : `Save ${book.title} to favorites`}
           aria-pressed={saved}
         >
           <Heart size={17} fill={saved ? 'currentColor' : 'none'} />
-        </button>}
+        </button>
       </div>
       <div className="book-card-copy">
         <div className="book-card-heading">
@@ -36,7 +35,7 @@ export default function BookCard({ book, saved, isAuthenticated = true, onToggle
         <p className="book-byline">{book.author}</p>
         <div className="book-card-meta">
           <span>{book.category}</span>
-          {isAuthenticated && <button className="room-link" onClick={() => onOpen(book, 'chat')}><MessageCircle size={14} /> Room</button>}
+          <button className="room-link" onClick={() => onOpen(book, 'chat')}><MessageCircle size={14} /> Room</button>
         </div>
       </div>
     </article>

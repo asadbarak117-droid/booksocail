@@ -7,9 +7,8 @@ function SessionLoading() {
 
 export function ProtectedRoute() {
   const { user, isLoading } = useAuth();
-  const location = useLocation();
   if (isLoading) return <SessionLoading />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
+  if (!user) return <Navigate to="/home" replace />;
   return <Outlet />;
 }
 
@@ -17,8 +16,15 @@ export function AdminRoute() {
   const { user, isLoading } = useAuth();
   const location = useLocation();
   if (isLoading) return <SessionLoading />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
+  if (!user) return <Navigate to="/admin/login" replace state={{ from: location }} />;
   if (user.role !== 'ADMIN') return <Navigate to="/home" replace />;
+  return <Outlet />;
+}
+
+export function AdminLoginRoute() {
+  const { user, isLoading } = useAuth();
+  if (isLoading) return <SessionLoading />;
+  if (user?.role === 'ADMIN') return <Navigate to="/admin" replace />;
   return <Outlet />;
 }
 

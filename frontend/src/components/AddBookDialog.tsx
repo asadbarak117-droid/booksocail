@@ -13,8 +13,13 @@ export default function AddBookDialog({ onClose, onAdd }: AddBookDialogProps) {
   function chooseCover(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
-    setCoverUrl(URL.createObjectURL(file));
-    setCoverName(file.name);
+    const reader = new FileReader();
+    reader.addEventListener('load', () => {
+      if (typeof reader.result !== 'string') return;
+      setCoverUrl(reader.result);
+      setCoverName(file.name);
+    }, { once: true });
+    reader.readAsDataURL(file);
   }
 
   function publishBook(event: FormEvent<HTMLFormElement>) {

@@ -4,9 +4,9 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import { getApiErrorMessage } from '../services/api';
 
-type LoginPageProps = { mode: 'login' | 'register' };
+type LoginPageProps = { mode: 'login' | 'register'; adminAccess?: boolean };
 
-export default function LoginPage({ mode }: LoginPageProps) {
+export default function LoginPage({ mode, adminAccess = false }: LoginPageProps) {
   const isRegistration = mode === 'register';
   const { login, register } = useAuth();
   const navigate = useNavigate();
@@ -45,7 +45,7 @@ export default function LoginPage({ mode }: LoginPageProps) {
       const from = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from;
       const destination = from?.pathname?.startsWith('/') && !from.pathname.startsWith('//')
         ? `${from.pathname}${from.search ?? ''}${from.hash ?? ''}`
-        : '/home';
+        : adminAccess ? '/admin' : '/home';
       navigate(destination, { replace: true });
     } catch (requestError) {
       setError(getApiErrorMessage(requestError, isRegistration ? 'We could not create your account. Please try again.' : 'We could not sign you in. Please try again.'));
@@ -77,9 +77,9 @@ export default function LoginPage({ mode }: LoginPageProps) {
       <section className="login-panel">
         <div className="login-panel-inner">
           <div className="login-mobile-brand"><BookOpen size={19} /> BOOKSCIAL</div>
-          <span className="eyebrow">{isRegistration ? 'JOIN THE READER COMMON' : 'WELCOME BACK'}</span>
+          <span className="eyebrow">{adminAccess ? 'ADMINISTRATOR ACCESS' : isRegistration ? 'JOIN THE READER COMMON' : 'WELCOME BACK'}</span>
           <h2>{isRegistration ? <>Your story<br />starts here.</> : <>Your next chapter<br />starts here.</>}</h2>
-          <p className="login-intro">{isRegistration ? 'Create a reader account and find your place in the library.' : 'Sign in to pick up where your reading life left off.'}</p>
+          <p className="login-intro">{adminAccess ? 'Sign in with an administrator account to continue.' : isRegistration ? 'Create a reader account and find your place in the library.' : 'Sign in to pick up where your reading life left off.'}</p>
           <form className="login-form" onSubmit={(event) => void handleSubmit(event)} aria-busy={isSubmitting}>
             {isRegistration && <>
               <label className="form-label" htmlFor="register-name">Your name</label>
@@ -97,7 +97,7 @@ export default function LoginPage({ mode }: LoginPageProps) {
             <button className="button button-primary login-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? (isRegistration ? 'Creating account…' : 'Signing in…') : (isRegistration ? 'Create account' : 'Sign in')} {!isSubmitting && <ArrowRight size={17} />}</button>
           </form>
           <div className="login-separator"><span />A PLACE FOR EVERY READER<span /></div>
-          <p className="login-bottom-note">{isRegistration ? 'Already have an account?' : 'New to the library?'} <Link to={isRegistration ? '/login' : '/register'} state={location.state}>{isRegistration ? 'Sign in' : 'Create an account'}</Link></p>
+          {!adminAccess && <p className="login-bottom-note">{isRegistration ? 'Already have an account?' : 'New to the library?'} <Link to={isRegistration ? '/login' : '/register'} state={location.state}>{isRegistration ? 'Sign in' : 'Create an account'}</Link></p>}
         </div>
         <div className="login-panel-footer"><span>© BOOKSCIAL</span><span>MADE FOR CURIOUS MINDS</span></div>
       </section>
