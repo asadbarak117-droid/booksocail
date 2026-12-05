@@ -1,0 +1,119 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum BookRightsStatus {
+  PENDING_REVIEW
+  AUTHORIZED
+  PUBLIC_DOMAIN
+  LICENSED
+  REMOVED
+}
+
+model User {
+  id             String        @id @default(cuid()) @db.VarChar(30)
+  name           String        @db.VarChar(100)
+  email          String        @unique @db.VarChar(191)
+  passwordHash   String        @db.VarChar(255)
+  bio            String?       @db.VarChar(500)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  publishedBooks Book[]        @relation("BookOwner")
+  favorites      Favorite[]
+  chatMessages   ChatMessage[]
+  ratings        BookRating[]
+  authSessions   AuthSession[]
+
+  @@index([createdAt])
+}
+
+model AuthSession {
+  id        String   @id @db.VarChar(36)
+  userId    String   @db.VarChar(30)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+model Book {
+  id             String           @id @default(cuid()) @db.VarChar(30)
+  title          String           @db.VarChar(255)
+  author         String           @db.VarChar(160)
+  publisher      String?          @db.VarChar(160)
+  publishedYear  Int?
+  category       String           @db.VarChar(80)
+  language       String           @default("English") @db.VarChar(80)
+  description    String           @db.Text
+  coverUrl       String?          @db.VarChar(2048)
+  rightsStatus   BookRightsStatus @default(PENDING_REVIEW)
+  ownerId        String           @db.VarChar(30)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  owner          User             @relation("BookOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  favorites      Favorite[]
+  chatRoom       BookChatRoom?
+  ratings        BookRating[]
+
+  @@index([title])
+  @@index([author])
+  @@index([category])
+  @@index([ownerId, createdAt])
+  @@index([rightsStatus])
+}
+
+model Favorite {
+  id        String   @id @default(cuid()) @db.VarChar(30)
+  userId    String   @db.VarChar(30)
+  bookId    String   @db.VarChar(30)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+  @@index([userId, createdAt])
+  @@index([bookId])
+}
+
+model BookChatRoom {
+  id        String        @id @default(cuid()) @db.VarChar(30)
+  bookId    String        @unique @db.VarChar(30)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  book      Book          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  messages  ChatMessage[]
+}
+
+model ChatMessage {
+  id        String      @id @default(cuid()) @db.VarChar(30)
+  roomId    String      @db.VarChar(30)
+  userId    String      @db.VarChar(30)
+  content   String      @db.Text
+  createdAt DateTime    @default(now())
+  room      BookChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model BookRating {
+  id        String   @id @default(cuid()) @db.VarChar(30)
+  userId    String   @db.VarChar(30)
+  bookId    String   @db.VarChar(30)
+  value     Int      @db.TinyInt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+  @@index([bookId, value])
+}
