@@ -15,10 +15,17 @@ enum BookRightsStatus {
   REMOVED
 }
 
+enum UserRole {
+  USER
+  ADMIN
+}
+
 model User {
   id             String        @id @default(cuid()) @db.VarChar(30)
   name           String        @db.VarChar(100)
   email          String        @unique @db.VarChar(191)
+  role           UserRole      @default(USER)
+  isDisabled     Boolean       @default(false)
   passwordHash   String        @db.VarChar(255)
   bio            String?       @db.VarChar(500)
   createdAt      DateTime      @default(now())
@@ -33,14 +40,18 @@ model User {
 }
 
 model AuthSession {
-  id        String   @id @db.VarChar(36)
-  userId    String   @db.VarChar(30)
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                String   @id @db.VarChar(36)
+  userId            String   @db.VarChar(30)
+  refreshTokenHash  String?  @unique @db.Char(64)
+  expiresAt         DateTime
+  absoluteExpiresAt DateTime?
+  lastUsedAt        DateTime @default(now())
+  revokedAt         DateTime?
+  createdAt         DateTime @default(now())
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId, expiresAt])
-  @@index([expiresAt])
+  @@index([userId, revokedAt, expiresAt])
+  @@index([expiresAt, absoluteExpiresAt])
 }
 
 model Book {

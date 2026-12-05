@@ -1,11 +1,6 @@
-import axios, { type AxiosRequestConfig } from 'axios';
+import axios, { type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios';
 
-export type ApiEnvelope<T> = {
-  success: boolean;
-  message: string;
-  data: T;
-};
-
+export type ApiEnvelope<T> = { success: boolean; message: string; data: T };
 export type UserProfile = {
   id: string;
   name: string;
@@ -14,14 +9,14 @@ export type UserProfile = {
   createdAt: string;
   updatedAt: string;
 };
+export type AuthResponse = { user: UserProfile; accessToken: string };
 
-export type AuthResponse = {
-  user: UserProfile;
-  token: string;
-};
-
-export const ACCESS_TOKEN_KEY = 'bookscial-access-token';
 export const AUTH_EXPIRED_EVENT = 'bookscial:auth-expired';
+let accessToken: string | null = null;
+let refreshInFlight: Promise<string> | null = null;
+
+export function setAccessToken(token: string) { accessToken = token; }
+export function clearAccessToken() { accessToken = null; }
 
 function normalizeApiBaseUrl(configuredUrl: string | undefined) {
   const baseUrl = (configuredUrl || 'http://localhost:5000/api/v1').trim().replace(/\/+$/, '');
@@ -30,29 +25,57 @@ function normalizeApiBaseUrl(configuredUrl: string | undefined) {
   return `${baseUrl}/api/v1`;
 }
 
-export const api = axios.create({
-  baseURL: normalizeApiBaseUrl(import.meta.env.VITE_API_URL),
-  headers: { 'Content-Type': 'application/json' },
-  timeout: 15_000,
-});
+const baseURL = normalizeApiBaseUrl(import.meta.env.VITE_API_URL);
+export const api = axios.create({ baseURL, headers: { 'Content-Type': 'application/json' }, timeout: 15_000, withCredentials: true });
+const refreshClient = axios.create({ baseURL, headers: { 'Content-Type': 'application/json' }, timeout: 15_000, withCredentials: true });
+
+function isAuthEntry(url = '') {
+  return /\/auth\/(login|register|refresh)(\?|$)/.test(url);
+}
 
 api.interceptors.request.use((config) => {
-  const token = sessionStorage.getItem(ACCESS_TOKEN_KEY);
-  if (token) config.headers.set('Authorization', `Bearer ${token}`);
+  if (accessToken && !isAuthEntry(config.url)) config.headers.set('Authorization', `Bearer ${accessToken}`);
   return config;
 });
 
-api.interceptors.response.use(
-  (response) => response,
-  (error: unknown) => {
-    if (axios.isAxiosError(error) && error.response?.status === 401) {
-      const hadToken = sessionStorage.getItem(ACCESS_TOKEN_KEY) !== null;
-      sessionStorage.removeItem(ACCESS_TOKEN_KEY);
-      if (hadToken) window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+export async function refreshAccessToken(): Promise<string> {
+  if (!refreshInFlight) {
+    refreshInFlight = refreshClient.post<ApiEnvelope<{ accessToken: string }>>('/auth/refresh')
+      .then((response) => {
+        if (!response.data.success || !response.data.data?.accessToken) throw new Error('Session could not be restored');
+        accessToken = response.data.data.accessToken;
+        return accessToken;
+      })
+      .finally(() => { refreshInFlight = null; });
+  }
+  return refreshInFlight;
+}
+
+declare module 'axios' {
+  interface InternalAxiosRequestConfig { _authRetried?: boolean }
+}
+
+api.interceptors.response.use((response) => response, async (error: unknown) => {
+  if (!axios.isAxiosError(error) || error.response?.status !== 401) return Promise.reject(error);
+  const config = error.config as (InternalAxiosRequestConfig & { _authRetried?: boolean }) | undefined;
+  if (!config || config._authRetried || isAuthEntry(config.url)) {
+    if (!isAuthEntry(config?.url)) {
+      clearAccessToken();
+      window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
     }
     return Promise.reject(error);
-  },
-);
+  }
+  config._authRetried = true;
+  try {
+    const token = await refreshAccessToken();
+    config.headers.set('Authorization', `Bearer ${token}`);
+    return await api.request(config);
+  } catch (refreshError) {
+    clearAccessToken();
+    window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+    return Promise.reject(refreshError);
+  }
+});
 
 export async function apiRequest<T>(config: AxiosRequestConfig): Promise<T> {
   const response = await api.request<ApiEnvelope<T>>(config);

@@ -1,7 +1,9 @@
+import type { UserRole } from '@prisma/client';
+
 declare global {
   namespace Express {
     interface Request {
-      auth?: { userId: string; tokenId: string; expiresAt: number };
+      auth?: { userId: string; sessionId: string; role: UserRole };
     }
   }
 }

@@ -27,6 +27,7 @@ export const updateBookSchema = z.object({
 export const listBooksQuerySchema = z.object({
   q: z.string().trim().max(120).optional(),
   category: z.string().trim().max(80).optional(),
+  language: z.string().trim().max(80).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });

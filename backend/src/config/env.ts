@@ -7,12 +7,20 @@ const envSchema = z.object({
   DATABASE_URL: z.string().url().refine((value) => value.startsWith('mysql://'), 'must be a MySQL connection URL'),
   JWT_SECRET: z.string().min(32, 'must contain at least 32 characters'),
   CLIENT_URL: z.string().url().default('http://localhost:5173'),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+  SESSION_IDLE_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  SESSION_MAX_DAYS: z.coerce.number().int().min(1).max(730).default(90),
+  SESSION_COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default(process.env.NODE_ENV === 'production' ? 'none' : 'lax'),
 });
 
 const parsed = envSchema.safeParse(process.env);
 if (!parsed.success) {
   const invalidFields = [...new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? 'environment')))].join(', ');
   throw new Error(`Invalid environment configuration for: ${invalidFields}`);
+}
+
+if (parsed.data.SESSION_MAX_DAYS < parsed.data.SESSION_IDLE_DAYS) {
+  throw new Error('Invalid environment configuration: SESSION_MAX_DAYS must be at least SESSION_IDLE_DAYS');
 }
 
 export const env = parsed.data;

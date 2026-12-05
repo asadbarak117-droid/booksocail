@@ -10,10 +10,11 @@ const bookRelations = {
   _count: { select: { favorites: true, ratings: true } },
 } satisfies Prisma.BookInclude;
 
-export async function listPublishedBooks(input: { q?: string | undefined; category?: string | undefined; page: number; limit: number; ownerId?: string | undefined }) {
+export async function listPublishedBooks(input: { q?: string | undefined; category?: string | undefined; language?: string | undefined; page: number; limit: number; ownerId?: string | undefined }) {
   const where: Prisma.BookWhereInput = {
     rightsStatus: { in: publishedRights },
     ...(input.category ? { category: { equals: input.category } } : {}),
+    ...(input.language ? { language: { equals: input.language } } : {}),
     ...(input.ownerId ? { ownerId: input.ownerId } : {}),
     ...(input.q ? { OR: [
       { title: { contains: input.q } },
