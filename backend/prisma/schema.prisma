@@ -54,6 +54,14 @@ model AuthSession {
   @@index([expiresAt, absoluteExpiresAt])
 }
 
+model RateLimitBucket {
+  key     String   @id @db.Char(64)
+  count   Int      @default(0)
+  resetAt DateTime @db.DateTime(3)
+
+  @@index([resetAt])
+}
+
 model Book {
   id             String           @id @default(cuid()) @db.VarChar(30)
   title          String           @db.VarChar(255)

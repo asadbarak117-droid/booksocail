@@ -1,9 +1,9 @@
 import { prisma } from '../lib/prisma.js';
 import { AppError } from '../utils/app-error.js';
 import { publishedRights } from './book-service.js';
-import { publicUserSelect } from './auth-service.js';
+import { publicBookOwnerSelect } from './auth-service.js';
 
-const favoriteRelations = { book: { include: { owner: { select: publicUserSelect } } } } as const;
+const favoriteRelations = { book: { include: { owner: { select: publicBookOwnerSelect } } } } as const;
 
 export async function listFavorites(userId: string, page: number, limit: number) {
   const where = { userId, book: { rightsStatus: { in: publishedRights } } };

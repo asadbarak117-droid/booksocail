@@ -1,4 +1,4 @@
-import cors from 'cors';
+﻿import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
@@ -17,7 +17,7 @@ export const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use(helmet());
-app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
+app.use(cors({ origin: env.CLIENT_URLS, credentials: true }));
 app.use(express.json({ limit: '1mb' }));
 app.use('/api/health', healthRouter);
 app.use('/api/v1/auth', authRouter);
@@ -29,3 +29,4 @@ app.use('/api/v1/chat', chatRouter);
 app.use('/api/v1/admin', adminRouter);
 app.use((_request, response) => response.status(404).json({ success: false, message: 'Route not found' }));
 app.use(errorHandler);
+

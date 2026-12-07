@@ -1,4 +1,4 @@
-services:
+﻿services:
   - type: web
     name: bookscial-api
     runtime: node
@@ -15,7 +15,7 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
-      - key: CLIENT_URL
+      - key: CLIENT_URLS
         sync: false
       - key: ACCESS_TOKEN_TTL_SECONDS
         value: "900"
@@ -25,3 +25,5 @@ services:
         value: "90"
       - key: SESSION_COOKIE_SAME_SITE
         value: none
+
+

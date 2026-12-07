@@ -1,14 +1,18 @@
-{
+﻿{
   "name": "bookscial",
   "version": "0.1.0",
   "private": true,
-  "workspaces": ["frontend", "backend"],
+  "workspaces": ["apps/*", "packages/*", "backend"],
   "scripts": {
-    "dev:frontend": "npm run dev --workspace frontend",
-    "dev:backend": "npm run dev --workspace backend",
-    "build": "npm run build --workspace frontend && npm run build --workspace backend",
-    "typecheck": "npm run typecheck --workspace frontend && npm run typecheck --workspace backend",
-    "lint": "npm run lint --workspace frontend && npm run lint --workspace backend",
+    "dev:public": "npm run dev --workspace @bookscial/public",
+    "dev:admin": "npm run dev --workspace @bookscial/admin",
+    "dev:backend": "npm run dev --workspace @bookscial/backend",
+    "build:public": "npm run build --workspace @bookscial/public",
+    "build:admin": "npm run build --workspace @bookscial/admin",
+    "build:backend": "npm run build --workspace @bookscial/backend",
+    "build": "npm run build:public && npm run build:admin && npm run build:backend",
+    "typecheck": "npm run typecheck --workspace @bookscial/public && npm run typecheck --workspace @bookscial/admin && npm run typecheck --workspace @bookscial/backend",
+    "lint": "npm run lint --workspace @bookscial/public && npm run lint --workspace @bookscial/admin && npm run lint --workspace @bookscial/backend",
     "format": "prettier --write ."
   },
   "devDependencies": {
