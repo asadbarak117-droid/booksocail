@@ -1,155 +1,765 @@
-﻿import { useEffect, useMemo, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import AppShell from '../components/AppShell';
-import BookDetailsDialog from '../components/BookDetailsDialog';
-import { starterPosts, type Book, type CommunityPost } from '../features/library/model';
-import { readReaderData, writeReaderData, type LocalChatMessage, type LocalReaderData } from '../lib/reader-storage';
-import DashboardPage from '../pages/DashboardPage';
-import FavoritePage from '../pages/FavoritePage';
-import HomePage from '../pages/HomePage';
-import { apiRequest } from '@bookscial/auth-client';
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import {
+  apiRequest,
+  getApiErrorMessage,
+  useAuth,
+  type UserProfile,
+} from "@bookscial/auth-client";
+import LoginPage from "@bookscial/ui/LoginPage";
+import AppShell from "../components/AppShell";
+import BookDetailsDialog from "../components/BookDetailsDialog";
+import {
+  starterPosts,
+  type Book,
+  type CommunityPost,
+} from "../features/library/model";
+import {
+  readReaderData,
+  writeReaderData,
+  type LocalReaderData,
+} from "../lib/reader-storage";
+import DashboardPage from "../pages/DashboardPage";
+import FavoritePage from "../pages/FavoritePage";
+import HomePage from "../pages/HomePage";
 
 type ApiBook = {
-  id: string; title: string; author: string; publisher: string | null; publishedYear: number | null;
-  category: string; language: string; description: string; coverUrl: string | null;
-  owner: { name: string }; rating?: number; ratingCount?: number; _count?: { ratings: number };
+  id: string;
+  title: string;
+  author: string;
+  publisher: string | null;
+  publishedYear: number | null;
+  category: string;
+  language: string;
+  description: string;
+  coverUrl: string | null;
+  owner: { name: string };
+  rating?: number;
+  ratingCount?: number;
+  _count?: { ratings: number };
 };
 
+type ApiList<T, K extends string> = {
+  [key in K]: T[];
+} & {
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  };
+};
+
+type ApiChatMessage = {
+  id: string;
+  content: string;
+  createdAt: string;
+  user: {
+    id: string;
+    name: string;
+  };
+};
+
+type ApiChatRoom = {
+  id: string;
+};
+
+type OpenBook = {
+  id: string;
+  tab: "details" | "chat";
+} | null;
+
 function toBook(book: ApiBook): Book {
-  const coverTone = ({ Fiction: 'garden', Memoir: 'citrus', Poetry: 'noticing', Design: 'noticing', 'Historical fiction': 'pachinko' } as Record<string, string>)[book.category] ?? 'midnight';
+  const coverTone =
+    (
+      {
+        Fiction: "garden",
+        Memoir: "citrus",
+        Poetry: "noticing",
+        Design: "noticing",
+        "Historical fiction": "pachinko",
+      } as Record<string, string>
+    )[book.category] ?? "midnight";
+
   return {
-    id: book.id, title: book.title, author: book.author, publisher: book.publisher ?? '',
-    publishedYear: book.publishedYear?.toString() ?? '', category: book.category, language: book.language,
-    description: book.description, coverTone, ...(book.coverUrl ? { coverUrl: book.coverUrl } : {}),
-    rating: book.rating ?? 0, ratingCount: book.ratingCount ?? book._count?.ratings ?? 0, owner: book.owner.name,
+    id: book.id,
+    title: book.title,
+    author: book.author,
+    publisher: book.publisher ?? "",
+    publishedYear: book.publishedYear?.toString() ?? "",
+    category: book.category,
+    language: book.language,
+    description: book.description,
+    coverTone,
+    ...(book.coverUrl ? { coverUrl: book.coverUrl } : {}),
+    rating: book.rating ?? 0,
+    ratingCount: book.ratingCount ?? book._count?.ratings ?? 0,
+    owner: book.owner.name,
   };
 }
 
-type OpenBook = { id: string; tab: 'details' | 'chat' } | null;
+function LoginRequired({
+  isLoading,
+  user,
+  children,
+}: {
+  isLoading: boolean;
+  user: UserProfile | null;
+  children: ReactNode;
+}) {
+  const location = useLocation();
 
-function toggleItem(items: string[], value: string) {
-  return items.includes(value) ? items.filter((item) => item !== value) : [...items, value];
+  if (isLoading) {
+    return (
+      <main className="auth-loading-screen" role="status">
+        Restoring your reader session...
+      </main>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  return children;
 }
 
-function newId() {
-  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
+function PublicAppContent({
+  openBook,
+  setOpenBook,
+}: {
+  openBook: OpenBook;
+  setOpenBook: (book: OpenBook) => void;
+}) {
+  const { user, isLoading, updateProfile } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
 
-export default function App() {
-  const [readerData, setReaderData] = useState<LocalReaderData>(readReaderData);
   const [publishedBooks, setPublishedBooks] = useState<Book[]>([]);
-  const [query, setQuery] = useState('');
-  const [openBook, setOpenBook] = useState<OpenBook>(null);
+  const [myBooks, setMyBooks] = useState<Book[]>([]);
+  const [favoriteBookIds, setFavoriteBookIds] = useState<string[]>([]);
+  const [ratings, setRatings] = useState<Record<string, number>>({});
+  const [readerData, setReaderData] = useState<LocalReaderData>(() =>
+    readReaderData(),
+  );
+  const [privateDataUserId, setPrivateDataUserId] = useState<string | null>(
+    null,
+  );
+  const [chatMessages, setChatMessages] = useState<ApiChatMessage[]>([]);
+  const [chatRoomId, setChatRoomId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [actionError, setActionError] = useState("");
 
-  const books = useMemo(() => [...new Map([...publishedBooks, ...readerData.books].map((book) => [book.id, book])).values()], [publishedBooks, readerData.books]);
-  const posts = useMemo(() => [...readerData.posts, ...starterPosts.filter((post) => !readerData.posts.some((saved) => saved.id === post.id))], [readerData.posts]);
-  const selectedBook = useMemo(() => books.find((book) => book.id === openBook?.id), [books, openBook]);
-  const readerName = readerData.profile.name;
+  const userId = user?.id;
+  const hasCurrentUserData = Boolean(user && privateDataUserId === user.id);
 
-  useEffect(() => writeReaderData(readerData), [readerData]);
+  const visibleMyBooks = useMemo(
+    () => (hasCurrentUserData ? myBooks : []),
+    [hasCurrentUserData, myBooks],
+  );
 
+  const visibleFavoriteBookIds = hasCurrentUserData ? favoriteBookIds : [];
+
+  const visibleRatings = hasCurrentUserData ? ratings : {};
+
+  const books = useMemo(
+    () => [
+      ...new Map(
+        [...publishedBooks, ...visibleMyBooks].map((book) => [book.id, book]),
+      ).values(),
+    ],
+    [publishedBooks, visibleMyBooks],
+  );
+
+  const selectedBook = useMemo(
+    () => books.find((book) => book.id === openBook?.id),
+    [books, openBook],
+  );
+
+  const posts = useMemo(() => {
+    const localPosts = readerData.posts;
+    const localIds = new Set(localPosts.map((post) => post.id));
+
+    return [
+      ...localPosts,
+      ...starterPosts.filter((post) => !localIds.has(post.id)),
+    ];
+  }, [readerData.posts]);
+
+  const savedPostIds = readerData.savedPostIds;
+  const likedPostIds = readerData.likedPostIds;
+
+  // Save local community content and reader preferences.
+  useEffect(() => {
+    writeReaderData(readerData);
+  }, [readerData]);
+
+  // Load public books.
   useEffect(() => {
     let active = true;
-    void apiRequest<{ books: ApiBook[] }>({ method: 'GET', url: '/books?limit=100' })
-      .then(({ books: result }) => { if (active) setPublishedBooks(result.map(toBook)); })
-      .catch(() => { if (active) setPublishedBooks([]); });
-    return () => { active = false; };
+
+    async function loadBooks() {
+      try {
+        const result = await apiRequest<{ books: ApiBook[] }>({
+          method: "GET",
+          url: "/books?limit=100",
+        });
+
+        if (active) {
+          setPublishedBooks(result.books.map(toBook));
+        }
+      } catch (error) {
+        if (active) {
+          setActionError(
+            getApiErrorMessage(error, "The library could not be loaded."),
+          );
+        }
+      }
+    }
+
+    void loadBooks();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  function openBookDetails(book: Book, tab: 'details' | 'chat' = 'details') {
-    setOpenBook({ id: book.id, tab });
+  // Load the signed-in reader's books and favorites.
+  useEffect(() => {
+    let active = true;
+
+    if (isLoading || !userId) {
+      setMyBooks([]);
+      setFavoriteBookIds([]);
+      setRatings({});
+      setPrivateDataUserId(null);
+
+      return () => {
+        active = false;
+      };
+    }
+
+    // Keep a definite string value inside the async function.
+    const currentUserId = userId;
+
+    async function loadPrivateData() {
+      setActionError("");
+
+      try {
+        const [bookResult, favoriteResult] = await Promise.all([
+          apiRequest<{ books: ApiBook[] }>({
+            method: "GET",
+            url: "/books/mine?limit=100",
+          }),
+          apiRequest<ApiList<{ book: { id: string } }, "favorites">>({
+            method: "GET",
+            url: "/favorites?limit=100",
+          }),
+        ]);
+
+        if (!active) return;
+
+        setMyBooks(bookResult.books.map(toBook));
+
+        setFavoriteBookIds(
+          favoriteResult.favorites.map((favorite) => favorite.book.id),
+        );
+
+        setPrivateDataUserId(currentUserId);
+      } catch (error) {
+        if (active) {
+          setActionError(
+            getApiErrorMessage(error, "Your library data could not be loaded."),
+          );
+        }
+      }
+    }
+
+    void loadPrivateData();
+
+    return () => {
+      active = false;
+    };
+  }, [isLoading, userId]);
+
+  // Load the current reader's rating for the selected book.
+  useEffect(() => {
+    let active = true;
+
+    if (!userId || !selectedBook) {
+      return () => {
+        active = false;
+      };
+    }
+
+    const currentBookId = selectedBook.id;
+
+    async function loadMyRating() {
+      try {
+        const result = await apiRequest<{
+          rating: number | null;
+        }>({
+          method: "GET",
+          url: `/ratings/${encodeURIComponent(currentBookId)}/mine`,
+        });
+
+        if (!active) return;
+
+        setRatings((current) => {
+          const next = { ...current };
+
+          if (result.rating !== null) {
+            next[currentBookId] = result.rating;
+          } else {
+            delete next[currentBookId];
+          }
+
+          return next;
+        });
+      } catch {
+        // Book details remain usable if the personal rating is unavailable.
+      }
+    }
+
+    void loadMyRating();
+
+    return () => {
+      active = false;
+    };
+  }, [userId, selectedBook?.id]);
+
+  // Load the chat room and messages when the chat tab is opened.
+  useEffect(() => {
+    let active = true;
+
+    setChatMessages([]);
+    setChatRoomId(null);
+
+    if (!userId || !selectedBook || openBook?.tab !== "chat") {
+      return () => {
+        active = false;
+      };
+    }
+
+    const currentBookId = selectedBook.id;
+
+    async function loadChat() {
+      try {
+        const roomResult = await apiRequest<{ room: ApiChatRoom }>({
+          method: "GET",
+          url: `/chat/books/${encodeURIComponent(currentBookId)}/room`,
+        });
+
+        if (!active) return;
+
+        setChatRoomId(roomResult.room.id);
+
+        const messageResult = await apiRequest<{
+          messages: ApiChatMessage[];
+        }>({
+          method: "GET",
+          url: `/chat/rooms/${encodeURIComponent(roomResult.room.id)}/messages`,
+        });
+
+        if (active) {
+          setChatMessages(messageResult.messages);
+        }
+      } catch (error) {
+        if (active) {
+          setActionError(
+            getApiErrorMessage(
+              error,
+              "The book discussion could not be loaded.",
+            ),
+          );
+        }
+      }
+    }
+
+    void loadChat();
+
+    return () => {
+      active = false;
+    };
+  }, [userId, selectedBook?.id, openBook?.tab]);
+
+  function requireLogin() {
+    if (user) return true;
+
+    navigate("/login", { state: { from: location } });
+    return false;
   }
 
-  function toggleBookFavorite(bookId: string) {
-    setReaderData((current) => ({ ...current, favoriteBookIds: toggleItem(current.favoriteBookIds, bookId) }));
+  // Add or remove a book from favorites.
+  async function toggleBookFavorite(bookId: string) {
+    if (!requireLogin()) return;
+
+    setActionError("");
+
+    try {
+      const saved = favoriteBookIds.includes(bookId);
+
+      await apiRequest({
+        method: saved ? "DELETE" : "POST",
+        url: `/favorites/${encodeURIComponent(bookId)}`,
+      });
+
+      setFavoriteBookIds((current) =>
+        saved ? current.filter((id) => id !== bookId) : [...current, bookId],
+      );
+    } catch (error) {
+      setActionError(
+        getApiErrorMessage(error, "The favorite could not be updated."),
+      );
+    }
   }
 
-  function rateBook(bookId: string, rating: number) {
-    setReaderData((current) => ({ ...current, ratings: { ...current.ratings, [bookId]: rating } }));
-  }
+  // Create a local community post.
+  function createPost(body: string) {
+    const text = body.trim();
 
-  function addPost(body: string) {
+    if (!text) return;
+    if (!requireLogin()) return;
+
+    const name = user?.name ?? "Reader";
+    const handle = name.toLowerCase().replace(/[^a-z0-9]+/g, ".") || "reader";
+
     const newPost: CommunityPost = {
-      id: `reader-note-${newId()}`,
-      author: readerName,
-      handle: '@you',
-      initials: readerName.slice(0, 1).toUpperCase(),
-      body,
-      time: 'Just now',
-      tone: 'reader-note',
+      id: `local-post-${Date.now()}`,
+      author: name,
+      handle: `@${handle}`,
+      initials: name.slice(0, 1).toUpperCase(),
+      body: text,
+      time: "Just now",
+      tone: "reader-note",
       likes: 0,
     };
-    setReaderData((current) => ({ ...current, posts: [newPost, ...current.posts] }));
-  }
 
-  function addBook(book: Book) {
-    setReaderData((current) => ({ ...current, books: [book, ...current.books.filter((saved) => saved.id !== book.id)] }));
-  }
-
-  function updateProfile(name: string, bio: string) {
-    setReaderData((current) => ({ ...current, profile: { name, bio } }));
-    return Promise.resolve();
-  }
-
-  function sendChatMessage(bookId: string, content: string) {
-    const message: LocalChatMessage = {
-      id: newId(), content, createdAt: new Date().toISOString(),
-      user: { id: 'local-reader', name: readerName },
-    };
-    setReaderData((current) => ({ ...current, chats: { ...current.chats, [bookId]: [...(current.chats[bookId] ?? []), message] } }));
-  }
-
-  function deleteChatMessage(bookId: string, messageId: string) {
     setReaderData((current) => ({
       ...current,
-      chats: { ...current.chats, [bookId]: (current.chats[bookId] ?? []).filter((message) => message.id !== messageId) },
+      posts: [newPost, ...current.posts],
     }));
   }
 
-  const withShell = (content: React.ReactNode) => (
-    <AppShell query={query} onQueryChange={setQuery}>{content}</AppShell>
+  // Like or unlike a local community post.
+  function togglePostLike(postId: string) {
+    if (!requireLogin()) return;
+
+    setReaderData((current) => {
+      const alreadyLiked = current.likedPostIds.includes(postId);
+
+      return {
+        ...current,
+        likedPostIds: alreadyLiked
+          ? current.likedPostIds.filter((id) => id !== postId)
+          : [...current.likedPostIds, postId],
+        posts: current.posts.map((post) =>
+          post.id === postId
+            ? {
+                ...post,
+                likes: Math.max(0, post.likes + (alreadyLiked ? -1 : 1)),
+              }
+            : post,
+        ),
+      };
+    });
+  }
+
+  // Save or remove a local community post.
+  function togglePostSave(postId: string) {
+    if (!requireLogin()) return;
+
+    setReaderData((current) => {
+      const alreadySaved = current.savedPostIds.includes(postId);
+
+      return {
+        ...current,
+        savedPostIds: alreadySaved
+          ? current.savedPostIds.filter((id) => id !== postId)
+          : [...current.savedPostIds, postId],
+      };
+    });
+  }
+
+  // Submit a new book to the backend.
+  async function addBook(book: Book) {
+    if (!requireLogin()) {
+      throw new Error("Please sign in before sharing a book.");
+    }
+
+    setActionError("");
+
+    try {
+      const result = await apiRequest<{ book: ApiBook }>({
+        method: "POST",
+        url: "/books",
+        data: {
+          title: book.title,
+          author: book.author,
+          publisher: book.publisher.trim() || null,
+          publishedYear: book.publishedYear.trim()
+            ? Number(book.publishedYear)
+            : null,
+          category: book.category,
+          language: book.language || "English",
+          description: book.description,
+          ...(book.coverUrl?.trim() ? { coverUrl: book.coverUrl.trim() } : {}),
+        },
+      });
+
+      const savedBook = toBook(result.book);
+
+      setMyBooks((current) => [
+        savedBook,
+        ...current.filter((item) => item.id !== savedBook.id),
+      ]);
+    } catch (error) {
+      const message = getApiErrorMessage(
+        error,
+        "The book could not be submitted.",
+      );
+
+      setActionError(message);
+      throw error;
+    }
+  }
+
+  // Save a book rating.
+  async function rateBook(bookId: string, value: number) {
+    if (!requireLogin()) return;
+    if (value < 1 || value > 5) return;
+
+    setActionError("");
+
+    try {
+      await apiRequest({
+        method: "POST",
+        url: `/ratings/${encodeURIComponent(bookId)}`,
+        data: { value },
+      });
+
+      setRatings((current) => ({
+        ...current,
+        [bookId]: value,
+      }));
+    } catch (error) {
+      setActionError(
+        getApiErrorMessage(error, "Your rating could not be saved."),
+      );
+
+      throw error;
+    }
+  }
+
+  // Send a message to the book discussion room.
+  async function sendChatMessage(content: string) {
+    if (!requireLogin()) return;
+    if (!chatRoomId || !content.trim()) return;
+
+    setActionError("");
+
+    try {
+      const result = await apiRequest<{ message: ApiChatMessage }>({
+        method: "POST",
+        url: `/chat/rooms/${encodeURIComponent(chatRoomId)}/messages`,
+        data: { content: content.trim() },
+      });
+
+      setChatMessages((current) => [...current, result.message]);
+    } catch (error) {
+      setActionError(
+        getApiErrorMessage(error, "Your message could not be sent."),
+      );
+
+      throw error;
+    }
+  }
+
+  // Delete a message from the book discussion.
+  async function deleteChatMessage(messageId: string) {
+    if (!requireLogin()) return;
+
+    setActionError("");
+
+    try {
+      await apiRequest({
+        method: "DELETE",
+        url: `/chat/messages/${encodeURIComponent(messageId)}`,
+      });
+
+      setChatMessages((current) =>
+        current.filter((message) => message.id !== messageId),
+      );
+    } catch (error) {
+      setActionError(
+        getApiErrorMessage(error, "The message could not be deleted."),
+      );
+
+      throw error;
+    }
+  }
+
+  const withShell = (content: ReactNode) => (
+    <AppShell query={query} onQueryChange={setQuery}>
+      {actionError && (
+        <div className="form-error" role="alert">
+          {actionError}
+        </div>
+      )}
+
+      {content}
+    </AppShell>
   );
 
   return (
-    <BrowserRouter>
+    <>
       <Routes>
         <Route path="/" element={<Navigate to="/home" replace />} />
-        <Route path="/home" element={withShell(<HomePage
-          books={books} posts={posts} savedBookIds={readerData.favoriteBookIds} savedPostIds={readerData.savedPostIds} likedPostIds={readerData.likedPostIds} query={query} readerName={readerName}
-          onToggleBook={toggleBookFavorite}
-          onTogglePost={(id) => setReaderData((current) => ({ ...current, savedPostIds: toggleItem(current.savedPostIds, id) }))}
-          onLikePost={(id) => setReaderData((current) => ({ ...current, likedPostIds: toggleItem(current.likedPostIds, id) }))}
-          onOpenBook={openBookDetails}
-          onCreatePost={addPost}
-        />)} />
-        <Route path="/favorite" element={withShell(<FavoritePage
-          books={books} posts={posts} savedBookIds={readerData.favoriteBookIds} savedPostIds={readerData.savedPostIds} likedPostIds={readerData.likedPostIds} query={query}
-          onToggleBook={toggleBookFavorite}
-          onTogglePost={(id) => setReaderData((current) => ({ ...current, savedPostIds: toggleItem(current.savedPostIds, id) }))}
-          onLikePost={(id) => setReaderData((current) => ({ ...current, likedPostIds: toggleItem(current.likedPostIds, id) }))}
-          onOpenBook={openBookDetails}
-        />)} />
-        <Route path="/dashboard" element={withShell(<DashboardPage
-          name={readerData.profile.name} bio={readerData.profile.bio} books={readerData.books} myBookIds={readerData.books.map((book) => book.id)} savedBookIds={readerData.favoriteBookIds} ratings={readerData.ratings}
-          onUpdateProfile={updateProfile}
-          onAddBook={addBook}
-          onToggleBook={toggleBookFavorite}
-          onOpenBook={openBookDetails}
-        />)} />
-        <Route path="/login" element={<Navigate to="/home" replace />} />
-        <Route path="/register" element={<Navigate to="/home" replace />} />
+
+        <Route path="/login" element={<LoginPage mode="login" />} />
+
+        <Route path="/register" element={<LoginPage mode="register" />} />
+
+        <Route
+          path="/home"
+          element={withShell(
+            <HomePage
+              books={publishedBooks}
+              posts={posts}
+              savedBookIds={visibleFavoriteBookIds}
+              savedPostIds={savedPostIds}
+              likedPostIds={likedPostIds}
+              query={query}
+              readerName={user?.name ?? "Reader"}
+              onToggleBook={(id) => void toggleBookFavorite(id)}
+              onTogglePost={togglePostSave}
+              onLikePost={togglePostLike}
+              onOpenBook={(book, tab) => {
+                if (tab === "chat" && !requireLogin()) return;
+
+                setOpenBook({
+                  id: book.id,
+                  tab: tab ?? "details",
+                });
+              }}
+              onCreatePost={createPost}
+            />,
+          )}
+        />
+
+        <Route
+          path="/favorite"
+          element={
+            <LoginRequired isLoading={isLoading} user={user}>
+              {withShell(
+                <FavoritePage
+                  books={books}
+                  posts={posts}
+                  savedBookIds={visibleFavoriteBookIds}
+                  savedPostIds={savedPostIds}
+                  likedPostIds={likedPostIds}
+                  query={query}
+                  onToggleBook={(id) => void toggleBookFavorite(id)}
+                  onTogglePost={togglePostSave}
+                  onLikePost={togglePostLike}
+                  onOpenBook={(book, tab) => {
+                    if (
+                      !publishedBooks.some(
+                        (published) => published.id === book.id,
+                      )
+                    ) {
+                      setActionError(
+                        "This book is awaiting rights review and is not available to readers yet.",
+                      );
+
+                      return;
+                    }
+
+                    setOpenBook({
+                      id: book.id,
+                      tab: tab ?? "details",
+                    });
+                  }}
+                />,
+              )}
+            </LoginRequired>
+          }
+        />
+
+        <Route
+          path="/dashboard"
+          element={
+            <LoginRequired isLoading={isLoading} user={user}>
+              {withShell(
+                <DashboardPage
+                  name={user?.name ?? ""}
+                  bio={user?.bio ?? ""}
+                  books={visibleMyBooks}
+                  myBookIds={visibleMyBooks.map((book) => book.id)}
+                  savedBookIds={visibleFavoriteBookIds}
+                  ratings={visibleRatings}
+                  onUpdateProfile={updateProfile}
+                  onAddBook={addBook}
+                  onToggleBook={(id) => void toggleBookFavorite(id)}
+                  onOpenBook={(book, tab) => {
+                    if (
+                      !publishedBooks.some(
+                        (published) => published.id === book.id,
+                      )
+                    ) {
+                      setActionError(
+                        "This book is awaiting rights review and is not available to readers yet.",
+                      );
+
+                      return;
+                    }
+
+                    setOpenBook({
+                      id: book.id,
+                      tab: tab ?? "details",
+                    });
+                  }}
+                />,
+              )}
+            </LoginRequired>
+          }
+        />
+
         <Route path="*" element={<Navigate to="/home" replace />} />
       </Routes>
-      {selectedBook && openBook && <BookDetailsDialog
-        book={selectedBook} initialTab={openBook.tab} personalRating={readerData.ratings[selectedBook.id]} readerName={readerName}
-        messages={readerData.chats[selectedBook.id] ?? []}
-        onSendMessage={(content) => sendChatMessage(selectedBook.id, content)}
-        onDeleteMessage={(messageId) => deleteChatMessage(selectedBook.id, messageId)}
-        onClose={() => setOpenBook(null)}
-        onRate={rateBook}
-      />}
-    </BrowserRouter>
+
+      {selectedBook && openBook && (
+        <BookDetailsDialog
+          key={`${openBook.id}:${openBook.tab}`}
+          book={selectedBook}
+          initialTab={openBook.tab}
+          personalRating={ratings[selectedBook.id] ?? 0}
+          readerName={user?.name ?? "Reader"}
+          currentUserId={user?.id ?? ""}
+          messages={chatMessages}
+          onClose={() => setOpenBook(null)}
+          onRate={(value) => rateBook(selectedBook.id, value)}
+          onSendMessage={sendChatMessage}
+          onDeleteMessage={deleteChatMessage}
+        />
+      )}
+    </>
   );
 }
 
+export default function App() {
+  const [openBook, setOpenBook] = useState<OpenBook>(null);
 
+  return (
+    <BrowserRouter>
+      <PublicAppContent openBook={openBook} setOpenBook={setOpenBook} />
+    </BrowserRouter>
+  );
+}

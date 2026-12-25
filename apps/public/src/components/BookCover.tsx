@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { api } from '@bookscial/auth-client';
 import type { Book } from '../features/library/model';
 
 type BookCoverProps = {
@@ -6,8 +8,34 @@ type BookCoverProps = {
 };
 
 export default function BookCover({ book, className = '' }: BookCoverProps) {
-  if (book.coverUrl) {
-    return <img className={`book-cover book-cover-image ${className}`} src={book.coverUrl} alt={`Cover of ${book.title}`} />;
+  const [loadedCover, setLoadedCover] = useState<{ source: string; objectUrl: string } | null>(null);
+  const apiBase = api.defaults.baseURL?.replace(/\/+$/, '');
+  const isApiCover = Boolean(book.coverUrl && apiBase && book.coverUrl.startsWith(`${apiBase}/books/`) && book.coverUrl.endsWith('/cover'));
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+    const source = book.coverUrl;
+    if (!isApiCover || !source) {
+      return () => { active = false; };
+    }
+
+    void api.get<Blob>(source, { responseType: 'blob' })
+      .then(({ data }) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(data);
+        setLoadedCover({ source, objectUrl });
+      })
+      .catch(() => { if (active) setLoadedCover(null); });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [book.coverUrl, isApiCover]);
+
+  const privateCoverUrl = loadedCover && loadedCover.source === book.coverUrl ? loadedCover.objectUrl : null;
+  if (book.coverUrl && (!isApiCover || privateCoverUrl)) {
+    return <img className={`book-cover book-cover-image ${className}`} src={isApiCover ? privateCoverUrl ?? undefined : book.coverUrl} alt={`Cover of ${book.title}`} />;
   }
 
   return (

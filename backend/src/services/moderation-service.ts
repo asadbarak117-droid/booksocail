@@ -1,6 +1,5 @@
-import { Prisma, type BookRightsStatus } from '@prisma/client';
+import type { BookRightsStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
-import { AppError } from '../utils/app-error.js';
 import { publicUserSelect } from './auth-service.js';
 
 export async function getAdminDashboardStats() {
@@ -56,16 +55,6 @@ export async function changeBookRightsStatus(bookId: string, rightsStatus: BookR
 
 export async function disableUserAccount(userId: string, disabled: boolean) {
   return prisma.$transaction(async (transaction) => {
-    const currentUser = await transaction.user.findUnique({
-      where: { id: userId },
-      select: { role: true, isDisabled: true },
-    });
-    if (!currentUser) throw new AppError(404, 'User not found');
-    if (disabled && !currentUser.isDisabled && currentUser.role === 'ADMIN') {
-      const activeAdmins = await transaction.user.count({ where: { role: 'ADMIN', isDisabled: false } });
-      if (activeAdmins <= 1) throw new AppError(409, 'The last active administrator cannot be disabled');
-    }
-
     const user = await transaction.user.update({
       where: { id: userId },
       data: { isDisabled: disabled },
@@ -78,5 +67,5 @@ export async function disableUserAccount(userId: string, disabled: boolean) {
       });
     }
     return user;
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  });
 }

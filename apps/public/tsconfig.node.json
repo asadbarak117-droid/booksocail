@@ -1,4 +1,4 @@
-﻿{
+{
   "compilerOptions": {
     "tsBuildInfoFile": "../../node_modules/.tmp/public-node.tsbuildinfo",
     "target": "ES2023",

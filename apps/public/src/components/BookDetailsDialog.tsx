@@ -1,88 +1,441 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { BookOpenText, Building2, CalendarDays, Languages, MessageCircle, Send, Star, Tag, Trash2, X } from 'lucide-react';
-import type { Book } from '../features/library/model';
-import type { LocalChatMessage } from '../lib/reader-storage';
-import BookCover from './BookCover';
-import { apiRequest } from '../services/api';
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  BookOpenText,
+  Building2,
+  CalendarDays,
+  Languages,
+  MessageCircle,
+  Send,
+  Star,
+  Tag,
+  Trash2,
+  X,
+} from "lucide-react";
+import type { Book } from "../features/library/model";
+import BookCover from "./BookCover";
+import { apiRequest, getApiErrorMessage } from "../services/api";
+
+type ChatMessage = {
+  id: string;
+  content: string;
+  createdAt: string;
+  user: {
+    id: string;
+    name: string;
+  };
+};
 
 type BookDetailsDialogProps = {
   book: Book;
-  initialTab: 'details' | 'chat';
-  personalRating?: number;
+  initialTab: "details" | "chat";
+  personalRating: number;
   readerName: string;
-  messages: LocalChatMessage[];
+  currentUserId: string;
+  messages: ChatMessage[];
   onClose: () => void;
-  onRate: (bookId: string, rating: number) => void;
-  onSendMessage: (content: string) => void;
-  onDeleteMessage: (messageId: string) => void;
+  onRate: (rating: number) => Promise<void>;
+  onSendMessage: (content: string) => Promise<void>;
+  onDeleteMessage: (messageId: string) => Promise<void>;
 };
 
-export default function BookDetailsDialog({ book, initialTab, personalRating, readerName, messages, onClose, onRate, onSendMessage, onDeleteMessage }: BookDetailsDialogProps) {
-  const [tab, setTab] = useState(initialTab);
-  const [draft, setDraft] = useState('');
-  const [rating, setRating] = useState({ average: book.rating, count: book.ratingCount });
+function formatMessageTime(value: string) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "";
+
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(date);
+}
+
+export default function BookDetailsDialog({
+  book,
+  initialTab,
+  personalRating,
+  readerName,
+  currentUserId,
+  messages,
+  onClose,
+  onRate,
+  onSendMessage,
+  onDeleteMessage,
+}: BookDetailsDialogProps) {
+  const [tab, setTab] = useState<"details" | "chat">(initialTab);
+  const [draft, setDraft] = useState("");
+  const [averageRating, setAverageRating] = useState(book.rating);
+  const [ratingCount, setRatingCount] = useState(book.ratingCount);
+  const [isSending, setIsSending] = useState(false);
+  const [isRating, setIsRating] = useState(false);
+  const [deletingMessageId, setDeletingMessageId] = useState<string | null>(
+    null,
+  );
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) { if (event.key === 'Escape') onClose(); }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+    setTab(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     let active = true;
-    void apiRequest<{ average: number; count: number }>({ method: 'GET', url: `/ratings/${encodeURIComponent(book.id)}` })
-      .then((summary) => { if (active) setRating(summary); })
-      .catch(() => undefined);
-    return () => { active = false; };
+
+    async function loadRatingSummary() {
+      try {
+        const result = await apiRequest<{
+          average: number;
+          count: number;
+        }>({
+          method: "GET",
+          url: `/ratings/${encodeURIComponent(book.id)}`,
+        });
+
+        if (!active) return;
+
+        setAverageRating(result.average);
+        setRatingCount(result.count);
+      } catch {
+        // Keep the rating values already available on the book.
+      }
+    }
+
+    void loadRatingSummary();
+
+    return () => {
+      active = false;
+    };
   }, [book.id]);
 
-  function sendMessage(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [onClose]);
+
+  async function submitMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
     const content = draft.trim();
-    if (!content) return;
-    onSendMessage(content);
-    setDraft('');
+
+    if (!content || isSending) return;
+
+    setError("");
+    setIsSending(true);
+
+    try {
+      await onSendMessage(content);
+      setDraft("");
+    } catch (sendError) {
+      setError(
+        getApiErrorMessage(
+          sendError,
+          "Your message could not be sent. Please try again.",
+        ),
+      );
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  async function handleRating(value: number) {
+    if (isRating || value < 1 || value > 5) return;
+
+    setError("");
+    setIsRating(true);
+
+    try {
+      await onRate(value);
+
+      setAverageRating((currentAverage) => {
+        if (personalRating > 0 && ratingCount > 0) {
+          return (
+            (currentAverage * ratingCount - personalRating + value) /
+            ratingCount
+          );
+        }
+
+        return (currentAverage * ratingCount + value) / (ratingCount + 1);
+      });
+
+      if (personalRating === 0) {
+        setRatingCount((currentCount) => currentCount + 1);
+      }
+    } catch (ratingError) {
+      setError(
+        getApiErrorMessage(
+          ratingError,
+          "Your rating could not be saved. Please try again.",
+        ),
+      );
+    } finally {
+      setIsRating(false);
+    }
+  }
+
+  async function handleDeleteMessage(messageId: string) {
+    if (deletingMessageId) return;
+
+    setError("");
+    setDeletingMessageId(messageId);
+
+    try {
+      await onDeleteMessage(messageId);
+    } catch (deleteError) {
+      setError(
+        getApiErrorMessage(
+          deleteError,
+          "The message could not be deleted. Please try again.",
+        ),
+      );
+    } finally {
+      setDeletingMessageId(null);
+    }
   }
 
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="book-dialog" role="dialog" aria-modal="true" aria-labelledby="book-dialog-title">
-        <button className="dialog-close" onClick={onClose} aria-label="Close book details"><X size={19} /></button>
-        <div className="dialog-tabs" role="tablist" aria-label={`${book.title} sections`}>
-          <button role="tab" aria-selected={tab === 'details'} className={tab === 'details' ? 'active' : ''} onClick={() => setTab('details')}><BookOpenText size={16} /> Details</button>
-          <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'active' : ''} onClick={() => setTab('chat')}><MessageCircle size={16} /> Chat Room</button>
+    <div
+      className="dialog-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        className="book-details-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Book details: ${book.title}`}
+      >
+        <button
+          className="dialog-close"
+          onClick={onClose}
+          type="button"
+          aria-label="Close book details"
+        >
+          <X size={19} />
+        </button>
+
+        <div className="book-details-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "details"}
+            className={tab === "details" ? "active" : ""}
+            onClick={() => {
+              setTab("details");
+              setError("");
+            }}
+          >
+            <BookOpenText size={16} />
+            Details
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "chat"}
+            className={tab === "chat" ? "active" : ""}
+            onClick={() => {
+              setTab("chat");
+              setError("");
+            }}
+          >
+            <MessageCircle size={16} />
+            Discussion
+          </button>
         </div>
-        {tab === 'details' ? <div className="detail-dialog-body">
-          <div className="detail-cover-wrap"><BookCover book={book} className="detail-cover" /><span className="detail-cover-caption">SHARED BY {book.owner.toUpperCase()}</span></div>
-          <div className="detail-copy">
-            <span className="eyebrow">{book.category} <span className="eyebrow-dot">·</span> {book.language}</span>
-            <h2 id="book-dialog-title">{book.title}</h2>
-            <p className="detail-author">by {book.author}</p>
-            <p className="detail-description">{book.description}</p>
-            <div className="book-facts">
-              <span><Building2 size={15} /><small>Publisher</small><strong>{book.publisher || 'Not listed'}</strong></span>
-              <span><CalendarDays size={15} /><small>Published</small><strong>{book.publishedYear || 'Not listed'}</strong></span>
-              <span><Tag size={15} /><small>Category</small><strong>{book.category}</strong></span>
-              <span><Languages size={15} /><small>Language</small><strong>{book.language}</strong></span>
+
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        {tab === "details" ? (
+          <div className="book-details-content">
+            <div className="book-details-cover">
+              <BookCover book={book} />
             </div>
-            <div className="reader-rating-block">
-              <div><span className="eyebrow">READER RATING</span><strong className="rating-large">{rating.count ? rating.average.toFixed(1) : '—'}<small>/ 3</small></strong><span className="rating-count">{rating.count ? `${rating.count} reader ratings` : 'Be the first to rate'}</span></div>
-              <div className="rate-controls" aria-label="Rate from one to three stars">
-                {[1, 2, 3].map((value) => <button key={value} className={`rate-star ${personalRating && personalRating >= value ? 'selected' : ''}`} aria-label={`Rate ${value} out of 3 stars`} aria-pressed={personalRating === value} onClick={() => onRate(book.id, value)}><Star size={21} fill={personalRating && personalRating >= value ? 'currentColor' : 'none'} /></button>)}
-                <span>{personalRating ? 'Your local rating' : 'Rate this book'}</span>
+
+            <div className="book-details-info">
+              <span className="eyebrow">{book.category}</span>
+
+              <h2>{book.title}</h2>
+
+              <p className="book-details-author">by {book.author}</p>
+
+              <p className="book-details-description">{book.description}</p>
+
+              <div className="book-details-facts">
+                <div>
+                  <Building2 size={16} />
+                  <span>{book.publisher || "Publisher not provided"}</span>
+                </div>
+
+                <div>
+                  <CalendarDays size={16} />
+                  <span>{book.publishedYear || "Year not provided"}</span>
+                </div>
+
+                <div>
+                  <Languages size={16} />
+                  <span>{book.language || "Language not provided"}</span>
+                </div>
+
+                <div>
+                  <Tag size={16} />
+                  <span>{book.category}</span>
+                </div>
+              </div>
+
+              <div className="book-rating-section">
+                <div className="book-rating-summary">
+                  <Star size={19} />
+                  <strong>{averageRating.toFixed(1)}</strong>
+                  <span>
+                    / 5 · {ratingCount}{" "}
+                    {ratingCount === 1 ? "rating" : "ratings"}
+                  </span>
+                </div>
+
+                <p>Your rating</p>
+
+                <div
+                  className="book-rating-buttons"
+                  role="group"
+                  aria-label="Rate this book from one to five stars"
+                >
+                  {[1, 2, 3, 4, 5].map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-label={`Rate ${value} out of 5`}
+                      aria-pressed={personalRating === value}
+                      disabled={isRating || !currentUserId}
+                      className={personalRating >= value ? "selected" : ""}
+                      onClick={() => void handleRating(value)}
+                    >
+                      <Star
+                        size={20}
+                        fill={personalRating >= value ? "currentColor" : "none"}
+                      />
+                    </button>
+                  ))}
+                </div>
+
+                {!currentUserId && <small>Sign in to rate this book.</small>}
+
+                {currentUserId && personalRating > 0 && (
+                  <small>You rated this book {personalRating} out of 5.</small>
+                )}
+              </div>
+
+              <div className="book-details-owner">
+                Shared by <strong>{book.owner}</strong>
               </div>
             </div>
-            <button className="button button-dark detail-chat-cta" onClick={() => setTab('chat')}><MessageCircle size={16} /> Visit the book’s Chat Room</button>
           </div>
-        </div> : <div className="chat-dialog-body">
-          <div className="chat-room-heading"><span className="chat-room-icon"><MessageCircle size={19} /></span><div><span className="eyebrow">A ROOM FOR THIS STORY</span><h2 id="book-dialog-title">{book.title}</h2></div></div>
-          <p className="chat-room-description">A thoughtful corner for readers to trade impressions, favorite passages, and questions. Messages are saved on this browser.</p>
-          <div className="chat-messages" aria-live="polite">
-            {messages.length === 0 ? <div className="chat-empty"><span>✳</span><strong>The conversation starts with you.</strong><p>Leave the first note about {book.title}.</p></div> : messages.map((message) => <div className="chat-message" key={message.id}><span className="avatar avatar-you">{message.user.name.slice(0, 1).toUpperCase()}</span><div><span className="chat-message-author">{message.user.name} <small>{new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' }).format(new Date(message.createdAt))}</small></span><p>{message.content}</p></div>{message.user.id === 'local-reader' && <button className="icon-button quiet-icon" onClick={() => onDeleteMessage(message.id)} aria-label="Delete your message"><Trash2 size={15} /></button>}</div>)}
+        ) : (
+          <div className="book-chat-content">
+            <div className="book-chat-heading">
+              <span className="eyebrow">READERS' DISCUSSION</span>
+              <h2>{book.title}</h2>
+              <p>Share your thoughts about this book with other readers.</p>
+            </div>
+
+            <div className="book-chat-messages">
+              {messages.length > 0 ? (
+                messages.map((message) => {
+                  const isOwnMessage = message.user.id === currentUserId;
+
+                  return (
+                    <article
+                      className={`book-chat-message ${
+                        isOwnMessage ? "own-message" : ""
+                      }`}
+                      key={message.id}
+                    >
+                      <div className="book-chat-message-avatar">
+                        {message.user.name.slice(0, 1).toUpperCase()}
+                      </div>
+
+                      <div className="book-chat-message-body">
+                        <div className="book-chat-message-meta">
+                          <strong>{message.user.name}</strong>
+                          <time dateTime={message.createdAt}>
+                            {formatMessageTime(message.createdAt)}
+                          </time>
+                        </div>
+
+                        <p>{message.content}</p>
+                      </div>
+
+                      {isOwnMessage && (
+                        <button
+                          type="button"
+                          className="book-chat-delete"
+                          aria-label="Delete your message"
+                          disabled={deletingMessageId === message.id}
+                          onClick={() => void handleDeleteMessage(message.id)}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
+                    </article>
+                  );
+                })
+              ) : (
+                <div className="book-chat-empty">
+                  <MessageCircle size={25} />
+                  <h3>Start the conversation.</h3>
+                  <p>
+                    There are no messages here yet. Share the first thought
+                    about this book.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {currentUserId ? (
+              <form
+                className="book-chat-form"
+                onSubmit={(event) => void submitMessage(event)}
+              >
+                <label className="sr-only" htmlFor="book-chat-draft">
+                  Write a message
+                </label>
+
+                <textarea
+                  id="book-chat-draft"
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  placeholder={`Share your thoughts, ${readerName}...`}
+                  rows={2}
+                  maxLength={5000}
+                  disabled={isSending}
+                />
+
+                <button
+                  className="button button-dark"
+                  type="submit"
+                  disabled={!draft.trim() || isSending}
+                >
+                  <Send size={15} />
+                  {isSending ? "Sending..." : "Send"}
+                </button>
+              </form>
+            ) : (
+              <p className="book-chat-sign-in">
+                Sign in to join this discussion.
+              </p>
+            )}
           </div>
-          <form className="chat-compose" onSubmit={sendMessage}><label className="sr-only" htmlFor="book-chat-message">Write a message in this book’s Chat Room</label><input id="book-chat-message" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={`Write as ${readerName}…`} /><button className="chat-send" type="submit" disabled={!draft.trim()} aria-label="Send message"><Send size={17} /></button></form>
-          <p className="chat-room-guideline">A kind room makes for a good conversation.</p>
-        </div>}
+        )}
       </section>
     </div>
   );

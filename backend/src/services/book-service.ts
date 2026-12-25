@@ -1,12 +1,12 @@
 import { BookRightsStatus, Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { AppError } from '../utils/app-error.js';
-import { publicBookOwnerSelect } from './auth-service.js';
+import { publicUserSelect } from './auth-service.js';
 
 export const publishedRights = [BookRightsStatus.AUTHORIZED, BookRightsStatus.PUBLIC_DOMAIN, BookRightsStatus.LICENSED];
 
 const bookRelations = {
-  owner: { select: publicBookOwnerSelect },
+  owner: { select: publicUserSelect },
   _count: { select: { favorites: true, ratings: true } },
 } satisfies Prisma.BookInclude;
 

@@ -15,14 +15,6 @@ export const publicUserSelect = {
   updatedAt: true,
 } as const;
 
-export const publicBookOwnerSelect = {
-  id: true,
-  name: true,
-  bio: true,
-  createdAt: true,
-  updatedAt: true,
-} as const;
-
 export type PublicUser = Pick<User, 'id' | 'name' | 'email' | 'bio' | 'createdAt' | 'updatedAt'>;
 
 type SessionCredentials = {
@@ -152,7 +144,6 @@ export async function refreshUserSession(refreshCookie: string) {
   }
 
   const expiresAt = new Date(Math.min(now.getTime() + env.SESSION_IDLE_DAYS * 24 * 60 * 60 * 1000, absoluteExpiry));
-  const nextSecret = randomBytes(32).toString('base64url');
   const refreshed = await prisma.authSession.updateMany({
     where: {
       id: session.id,
@@ -161,13 +152,13 @@ export async function refreshUserSession(refreshCookie: string) {
       expiresAt: { gt: now },
       absoluteExpiresAt: { gt: now },
     },
-    data: { refreshTokenHash: hashRefreshSecret(nextSecret), lastUsedAt: now, expiresAt },
+    data: { lastUsedAt: now, expiresAt },
   });
   if (refreshed.count !== 1) throw new AppError(401, 'Session is invalid or expired');
 
   return {
     accessToken: createAccessToken(session.userId, session.id),
-    refreshCookie: `${session.id}.${nextSecret}`,
+    refreshCookie,
     cookieMaxAgeMs: expiresAt.getTime() - now.getTime(),
   } satisfies SessionCredentials;
 }
