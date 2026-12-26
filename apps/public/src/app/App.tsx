@@ -30,6 +30,8 @@ import DashboardPage from "../pages/DashboardPage";
 import FavoritePage from "../pages/FavoritePage";
 import HomePage from "../pages/HomePage";
 
+const GUEST_FAVORITES_KEY = "bookscial-guest-favorites";
+
 type ApiBook = {
   id: string;
   title: string;
@@ -75,6 +77,27 @@ type OpenBook = {
   id: string;
   tab: "details" | "chat";
 } | null;
+
+function readGuestFavorites(): string[] {
+  try {
+    const value = localStorage.getItem(GUEST_FAVORITES_KEY);
+
+    if (!value) return [];
+
+    const parsed: unknown = JSON.parse(value);
+
+    if (
+      Array.isArray(parsed) &&
+      parsed.every((item) => typeof item === "string")
+    ) {
+      return parsed;
+    }
+
+    return [];
+  } catch {
+    return [];
+  }
+}
 
 function toBook(book: ApiBook): Book {
   const coverTone =
@@ -145,6 +168,8 @@ function PublicAppContent({
   const [publishedBooks, setPublishedBooks] = useState<Book[]>([]);
   const [myBooks, setMyBooks] = useState<Book[]>([]);
   const [favoriteBookIds, setFavoriteBookIds] = useState<string[]>([]);
+  const [guestFavoriteBookIds, setGuestFavoriteBookIds] =
+    useState<string[]>(readGuestFavorites);
   const [ratings, setRatings] = useState<Record<string, number>>({});
   const [readerData, setReaderData] = useState<LocalReaderData>(() =>
     readReaderData(),
@@ -165,7 +190,11 @@ function PublicAppContent({
     [hasCurrentUserData, myBooks],
   );
 
-  const visibleFavoriteBookIds = hasCurrentUserData ? favoriteBookIds : [];
+  const visibleFavoriteBookIds = user
+    ? hasCurrentUserData
+      ? favoriteBookIds
+      : []
+    : guestFavoriteBookIds;
 
   const visibleRatings = hasCurrentUserData ? ratings : {};
 
@@ -200,6 +229,20 @@ function PublicAppContent({
   useEffect(() => {
     writeReaderData(readerData);
   }, [readerData]);
+
+  // Save guest favorites in this browser.
+  useEffect(() => {
+    if (user) return;
+
+    try {
+      localStorage.setItem(
+        GUEST_FAVORITES_KEY,
+        JSON.stringify(guestFavoriteBookIds),
+      );
+    } catch {
+      // The public library remains usable if browser storage is unavailable.
+    }
+  }, [guestFavoriteBookIds, user]);
 
   // Load public books.
   useEffect(() => {
@@ -246,7 +289,6 @@ function PublicAppContent({
       };
     }
 
-    // Keep a definite string value inside the async function.
     const currentUserId = userId;
 
     async function loadPrivateData() {
@@ -397,9 +439,22 @@ function PublicAppContent({
     return false;
   }
 
-  // Add or remove a book from favorites.
+  // Save or remove a book favorite.
+  // Guests save favorites locally; signed-in readers use the backend.
   async function toggleBookFavorite(bookId: string) {
-    if (!requireLogin()) return;
+    if (!user) {
+      if (isLoading) return;
+
+      setGuestFavoriteBookIds((current) =>
+        current.includes(bookId)
+          ? current.filter((id) => id !== bookId)
+          : [...current, bookId],
+      );
+
+      return;
+    }
+
+    if (!hasCurrentUserData) return;
 
     setActionError("");
 
@@ -654,45 +709,41 @@ function PublicAppContent({
           )}
         />
 
+        {/* Favorite is now public. Guest book favorites are stored locally. */}
         <Route
           path="/favorite"
-          element={
-            <LoginRequired isLoading={isLoading} user={user}>
-              {withShell(
-                <FavoritePage
-                  books={books}
-                  posts={posts}
-                  savedBookIds={visibleFavoriteBookIds}
-                  savedPostIds={savedPostIds}
-                  likedPostIds={likedPostIds}
-                  query={query}
-                  onToggleBook={(id) => void toggleBookFavorite(id)}
-                  onTogglePost={togglePostSave}
-                  onLikePost={togglePostLike}
-                  onOpenBook={(book, tab) => {
-                    if (
-                      !publishedBooks.some(
-                        (published) => published.id === book.id,
-                      )
-                    ) {
-                      setActionError(
-                        "This book is awaiting rights review and is not available to readers yet.",
-                      );
+          element={withShell(
+            <FavoritePage
+              books={books}
+              posts={posts}
+              savedBookIds={visibleFavoriteBookIds}
+              savedPostIds={savedPostIds}
+              likedPostIds={likedPostIds}
+              query={query}
+              onToggleBook={(id) => void toggleBookFavorite(id)}
+              onTogglePost={togglePostSave}
+              onLikePost={togglePostLike}
+              onOpenBook={(book, tab) => {
+                if (
+                  !publishedBooks.some((published) => published.id === book.id)
+                ) {
+                  setActionError(
+                    "This book is awaiting rights review and is not available to readers yet.",
+                  );
 
-                      return;
-                    }
+                  return;
+                }
 
-                    setOpenBook({
-                      id: book.id,
-                      tab: tab ?? "details",
-                    });
-                  }}
-                />,
-              )}
-            </LoginRequired>
-          }
+                setOpenBook({
+                  id: book.id,
+                  tab: tab ?? "details",
+                });
+              }}
+            />,
+          )}
         />
 
+        {/* Dashboard remains private. */}
         <Route
           path="/dashboard"
           element={
