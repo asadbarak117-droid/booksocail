@@ -71,7 +71,7 @@ export function readReaderData(): LocalReaderData {
 
     const profile = isRecord(parsed.profile) ? parsed.profile : {};
     const ratings = isRecord(parsed.ratings) ? Object.fromEntries(
-      Object.entries(parsed.ratings).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && entry[1] >= 1 && entry[1] <= 3),
+      Object.entries(parsed.ratings).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && entry[1] >= 1 && entry[1] <= 5),
     ) : {};
     const chats = isRecord(parsed.chats) ? Object.fromEntries(
       Object.entries(parsed.chats).map(([bookId, messages]) => [bookId, Array.isArray(messages) ? messages.filter(isChatMessage) : []]),
