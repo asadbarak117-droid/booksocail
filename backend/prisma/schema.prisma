@@ -13,6 +13,7 @@ enum BookRightsStatus {
   PUBLIC_DOMAIN
   LICENSED
   REMOVED
+  COMMUNITY_SHARED
 }
 
 enum UserRole {
@@ -40,38 +41,50 @@ model User {
 }
 
 model AuthSession {
-  id                String   @id @db.VarChar(36)
-  userId            String   @db.VarChar(30)
-  refreshTokenHash  String?  @unique @db.Char(64)
+  id                String    @id @db.VarChar(36)
+  userId            String    @db.VarChar(30)
+  refreshTokenHash  String?   @unique @db.Char(64)
   expiresAt         DateTime
   absoluteExpiresAt DateTime?
-  lastUsedAt        DateTime @default(now())
+  lastUsedAt        DateTime  @default(now())
   revokedAt         DateTime?
-  createdAt         DateTime @default(now())
-  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt         DateTime  @default(now())
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt, expiresAt])
   @@index([expiresAt, absoluteExpiresAt])
 }
 
 model Book {
-  id             String           @id @default(cuid()) @db.VarChar(30)
-  title          String           @db.VarChar(255)
-  author         String           @db.VarChar(160)
-  publisher      String?          @db.VarChar(160)
-  publishedYear  Int?
-  category       String           @db.VarChar(80)
-  language       String           @default("English") @db.VarChar(80)
-  description    String           @db.Text
-  coverUrl       String?          @db.VarChar(2048)
-  rightsStatus   BookRightsStatus @default(PENDING_REVIEW)
-  ownerId        String           @db.VarChar(30)
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
-  owner          User             @relation("BookOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  favorites      Favorite[]
-  chatRoom       BookChatRoom?
-  ratings        BookRating[]
+  id            String  @id @default(cuid()) @db.VarChar(30)
+  title         String  @db.VarChar(255)
+  author        String  @db.VarChar(160)
+  publisher     String? @db.VarChar(160)
+  publishedYear Int?
+  category      String  @db.VarChar(80)
+  language      String  @default("English") @db.VarChar(80)
+  description   String  @db.Text
+  coverUrl      String? @db.VarChar(2048)
+  pdfKey        String? @db.VarChar(512)
+
+  // SHA-256 hash of the anonymous owner's private management token.
+  anonymousOwnerTokenHash String? @unique @db.Char(64)
+
+  // Anonymous community uploads use COMMUNITY_SHARED.
+  // Existing registered-user books retain their previous rights status.
+  rightsStatus BookRightsStatus @default(PENDING_REVIEW)
+
+  // Existing books retain their user owner; anonymous books use null.
+  ownerId String? @db.VarChar(30)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner User? @relation("BookOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  favorites Favorite[]
+  chatRoom  BookChatRoom?
+  ratings   BookRating[]
 
   @@index([title])
   @@index([author])
@@ -85,8 +98,9 @@ model Favorite {
   userId    String   @db.VarChar(30)
   bookId    String   @db.VarChar(30)
   createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
 
   @@unique([userId, bookId])
   @@index([userId, createdAt])
@@ -94,22 +108,24 @@ model Favorite {
 }
 
 model BookChatRoom {
-  id        String        @id @default(cuid()) @db.VarChar(30)
-  bookId    String        @unique @db.VarChar(30)
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
-  book      Book          @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  messages  ChatMessage[]
+  id        String   @id @default(cuid()) @db.VarChar(30)
+  bookId    String   @unique @db.VarChar(30)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  book     Book          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
 }
 
 model ChatMessage {
-  id        String      @id @default(cuid()) @db.VarChar(30)
-  roomId    String      @db.VarChar(30)
-  userId    String      @db.VarChar(30)
-  content   String      @db.Text
-  createdAt DateTime    @default(now())
-  room      BookChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String   @id @default(cuid()) @db.VarChar(30)
+  roomId    String   @db.VarChar(30)
+  userId    String   @db.VarChar(30)
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+
+  room BookChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([roomId, createdAt])
   @@index([userId, createdAt])
@@ -122,8 +138,9 @@ model BookRating {
   value     Int      @db.TinyInt
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
 
   @@unique([userId, bookId])
   @@index([bookId, value])
