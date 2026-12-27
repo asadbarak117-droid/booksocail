@@ -21,7 +21,7 @@ type DashboardPageProps = {
   savedBookIds: string[];
   ratings: Record<string, number>;
   onUpdateProfile: (name: string, bio: string) => Promise<void>;
-  onAddBook: (book: Book) => Promise<void>;
+  onAddBook: (book: Book, pdfFile: File | null) => Promise<void>;
   onToggleBook: (id: string) => void;
   onOpenBook: (book: Book, tab?: "details" | "chat") => void;
 };
@@ -62,8 +62,8 @@ export default function DashboardPage(props: DashboardPageProps) {
     }
   }
 
-  async function handleAddBook(book: Book) {
-    await props.onAddBook(book);
+  async function handleAddBook(book: Book, pdfFile: File | null) {
+    await props.onAddBook(book, pdfFile);
     setShowAddBook(false);
   }
 

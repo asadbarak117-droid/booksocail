@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from "react";
-import { BookPlus, ImagePlus, X } from "lucide-react";
+import { useState, type FormEvent, type ChangeEvent } from "react";
+import { BookPlus, ImagePlus, X, FileText, Upload } from "lucide-react";
 import { categories, type Book } from "../features/library/model";
 import { getApiErrorMessage } from "../services/api";
 
 type AddBookDialogProps = {
   onClose: () => void;
-  onAdd: (book: Book) => Promise<void>;
+  onAdd: (book: Book, pdfFile: File | null) => Promise<void>;
 };
 
 const coverTones = [
@@ -17,10 +17,40 @@ const coverTones = [
   "winter",
 ];
 
+const MAX_PDF_SIZE = 10 * 1024 * 1024;
+
 export default function AddBookDialog({ onClose, onAdd }: AddBookDialogProps) {
   const [coverUrl, setCoverUrl] = useState("");
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  function handlePdfChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    const isPdf =
+      file.type === "application/pdf" ||
+      file.name.toLowerCase().endsWith(".pdf");
+
+    if (!isPdf) {
+      setError("Please select a valid PDF file.");
+      event.target.value = "";
+      setPdfFile(null);
+      return;
+    }
+
+    if (file.size > MAX_PDF_SIZE) {
+      setError("PDF file must not exceed 10 MB.");
+      event.target.value = "";
+      setPdfFile(null);
+      return;
+    }
+
+    setError("");
+    setPdfFile(file);
+  }
 
   async function publishBook(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -74,7 +104,7 @@ export default function AddBookDialog({ onClose, onAdd }: AddBookDialogProps) {
     setIsSubmitting(true);
 
     try {
-      await onAdd(book);
+      await onAdd(book, pdfFile);
     } catch (submissionError) {
       setError(
         getApiErrorMessage(
@@ -151,6 +181,73 @@ export default function AddBookDialog({ onClose, onAdd }: AddBookDialogProps) {
               placeholder="https://example.com/book-cover.jpg"
             />
           </label>
+
+          {/* PDF Upload */}
+          <div className="field-span-two">
+            <span className="pdf-upload-heading">
+              ADD BOOK PDF
+              <small>Optional · PDF only · Maximum 10 MB</small>
+            </span>
+
+            <label
+              className="pdf-upload"
+              htmlFor="book-pdf"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+                padding: "14px",
+                border: "1px dashed var(--border-color, #cbd5e1)",
+                borderRadius: "12px",
+                cursor: "pointer",
+                marginTop: "8px",
+              }}
+            >
+              <Upload size={20} />
+              <span>
+                <strong>{pdfFile ? pdfFile.name : "Choose a PDF file"}</strong>
+                <small style={{ display: "block", opacity: 0.7 }}>
+                  {pdfFile
+                    ? `${(pdfFile.size / (1024 * 1024)).toFixed(2)} MB`
+                    : "Click to browse your computer"}
+                </small>
+              </span>
+
+              <input
+                id="book-pdf"
+                type="file"
+                accept=".pdf,application/pdf"
+                onChange={handlePdfChange}
+                disabled={isSubmitting}
+                hidden
+              />
+
+              {pdfFile && <FileText size={22} />}
+            </label>
+
+            {pdfFile && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPdfFile(null);
+                  const input = document.getElementById(
+                    "book-pdf",
+                  ) as HTMLInputElement | null;
+                  if (input) input.value = "";
+                }}
+                disabled={isSubmitting}
+                style={{
+                  marginTop: "8px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "5px",
+                }}
+              >
+                <X size={15} />
+                Remove PDF
+              </button>
+            )}
+          </div>
 
           <div className="form-grid">
             <label className="field-span-two">
