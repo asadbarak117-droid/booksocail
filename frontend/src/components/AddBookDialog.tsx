@@ -1,6 +1,9 @@
-import { useState, type FormEvent, type ChangeEvent } from "react";
+import { useRef, useState, type FormEvent, type ChangeEvent } from "react";
+
 import { BookPlus, ImagePlus, X, FileText, Upload } from "lucide-react";
+
 import { categories, type Book } from "../features/library/model";
+
 import { getApiErrorMessage } from "../services/api";
 
 type AddBookDialogProps = {
@@ -8,20 +11,24 @@ type AddBookDialogProps = {
   onAdd: (book: Book, pdfFile: File | null) => Promise<void>;
 };
 
-const coverTones = [
-  "garden",
-  "midnight",
-  "noticing",
-  "citrus",
-  "pachinko",
-  "winter",
-];
-
 const MAX_PDF_SIZE = 10 * 1024 * 1024;
 
+const coverTones = ["lavender", "peach", "mint", "sky", "rose", "gold"];
+
 export default function AddBookDialog({ onClose, onAdd }: AddBookDialogProps) {
+  const pdfInputRef = useRef<HTMLInputElement>(null);
+
+  const [title, setTitle] = useState("");
+  const [author, setAuthor] = useState("");
+  const [publisher, setPublisher] = useState("");
+  const [year, setYear] = useState("");
+  const [category, setCategory] = useState("Fiction");
+  const [language, setLanguage] = useState("English");
+  const [description, setDescription] = useState("");
   const [coverUrl, setCoverUrl] = useState("");
+
   const [pdfFile, setPdfFile] = useState<File | null>(null);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -36,15 +43,15 @@ export default function AddBookDialog({ onClose, onAdd }: AddBookDialogProps) {
 
     if (!isPdf) {
       setError("Please select a valid PDF file.");
-      event.target.value = "";
       setPdfFile(null);
+      event.target.value = "";
       return;
     }
 
     if (file.size > MAX_PDF_SIZE) {
       setError("PDF file must not exceed 10 MB.");
-      event.target.value = "";
       setPdfFile(null);
+      event.target.value = "";
       return;
     }
 
@@ -52,66 +59,69 @@ export default function AddBookDialog({ onClose, onAdd }: AddBookDialogProps) {
     setPdfFile(file);
   }
 
+  function removePdf() {
+    setPdfFile(null);
+
+    if (pdfInputRef.current) {
+      pdfInputRef.current.value = "";
+    }
+  }
+
   async function publishBook(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSubmitting) return;
 
     setError("");
 
-    const form = new FormData(event.currentTarget);
+    const trimmedTitle = title.trim();
+    const trimmedAuthor = author.trim();
+    const trimmedDescription = description.trim();
 
-    const title = String(form.get("title") ?? "").trim();
-    const author = String(form.get("author") ?? "").trim();
-    const publisher = String(form.get("publisher") ?? "").trim();
-    const year = String(form.get("year") ?? "").trim();
-    const category = String(form.get("category") ?? "Fiction");
-    const language = String(form.get("language") ?? "").trim();
-    const description = String(form.get("description") ?? "").trim();
-    const validCoverUrl = coverUrl.trim();
-
-    if (!title || !author || !description) {
+    if (!trimmedTitle || !trimmedAuthor || !trimmedDescription) {
       setError("Please complete all required fields.");
       return;
     }
 
+    const publishedYear = year.trim() ? Number(year) : 0;
+
     if (
-      year &&
-      (!Number.isInteger(Number(year)) ||
-        Number(year) < 0 ||
-        Number(year) > 2200)
+      year.trim() &&
+      (!Number.isInteger(publishedYear) ||
+        publishedYear < 0 ||
+        publishedYear > 2200)
     ) {
       setError("Please enter a valid publication year.");
       return;
     }
 
-    const book: Book = {
+    if (pdfFile && pdfFile.size > MAX_PDF_SIZE) {
+      setError("PDF file must not exceed 10 MB.");
+      return;
+    }
+
+    const book = {
       id: `reader-book-${Date.now()}`,
-      title,
-      author,
-      publisher,
-      publishedYear: year,
+      title: trimmedTitle,
+      author: trimmedAuthor,
+      publisher: publisher.trim(),
+      publishedYear,
       category,
-      language: language || "English",
-      description,
-      coverTone:
-        coverTones[Math.floor(Math.random() * coverTones.length)] ?? "garden",
-      ...(validCoverUrl ? { coverUrl: validCoverUrl } : {}),
+      language: language.trim() || "English",
+      description: trimmedDescription,
+      coverTone: coverTones[Math.floor(Math.random() * coverTones.length)],
+      ...(coverUrl.trim() ? { coverUrl: coverUrl.trim() } : {}),
       rating: 0,
       ratingCount: 0,
       owner: "You",
-    };
-
-    setIsSubmitting(true);
+    } as Book;
 
     try {
+      setIsSubmitting(true);
+
       await onAdd(book, pdfFile);
-    } catch (submissionError) {
-      setError(
-        getApiErrorMessage(
-          submissionError,
-          "The book could not be added. Please try again.",
-        ),
-      );
+
+      onClose();
+    } catch (err) {
+      setError(getApiErrorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -120,9 +130,10 @@ export default function AddBookDialog({ onClose, onAdd }: AddBookDialogProps) {
   return (
     <div
       className="dialog-backdrop"
-      role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !isSubmitting) onClose();
+        if (event.target === event.currentTarget && !isSubmitting) {
+          onClose();
+        }
       }}
     >
       <section
@@ -132,231 +143,242 @@ export default function AddBookDialog({ onClose, onAdd }: AddBookDialogProps) {
         aria-labelledby="add-book-title"
       >
         <button
+          type="button"
           className="dialog-close"
           onClick={onClose}
-          aria-label="Close add book form"
           disabled={isSubmitting}
-          type="button"
+          aria-label="Close dialog"
         >
-          <X size={19} />
+          <X size={20} />
         </button>
 
-        <span className="eyebrow">ADD TO THE COMMON SHELF</span>
-        <h2 id="add-book-title">Share a book.</h2>
-        <p className="add-book-intro">
-          A few details help the right reader find it.
-        </p>
+        <div className="add-book-intro">
+          <span className="eyebrow">
+            <BookPlus size={16} />
+            ADD TO THE COMMON SHELF
+          </span>
+
+          <h2 id="add-book-title">Share a book</h2>
+
+          <p>Add a book to the community and let other readers discover it.</p>
+        </div>
 
         <form className="add-book-form" onSubmit={publishBook}>
-          <label className="cover-upload" htmlFor="book-cover-url">
-            {coverUrl.trim() ? (
-              <img
-                src={coverUrl.trim()}
-                alt="Book cover preview"
-                onError={(event) => {
-                  event.currentTarget.style.display = "none";
-                }}
-              />
-            ) : (
-              <span className="cover-upload-placeholder">
-                <ImagePlus size={22} />
-                <small>ADD COVER</small>
-              </span>
-            )}
-
-            <span className="cover-upload-copy">
-              <strong>
-                {coverUrl.trim()
-                  ? "Cover image preview"
-                  : "Add a cover image URL"}
-              </strong>
-              <small>Paste an image URL · optional</small>
-            </span>
+          <div className="field-span-two">
+            <label htmlFor="book-cover-url">
+              <ImagePlus size={16} />
+              ADD COVER
+            </label>
 
             <input
               id="book-cover-url"
+              className="text-input"
               type="url"
+              placeholder="Paste an image URL · optional"
               value={coverUrl}
               onChange={(event) => setCoverUrl(event.target.value)}
-              placeholder="https://example.com/book-cover.jpg"
+              disabled={isSubmitting}
             />
-          </label>
+          </div>
 
-          {/* PDF Upload */}
           <div className="field-span-two">
             <span className="pdf-upload-heading">
-              ADD BOOK PDF
-              <small>Optional · PDF only · Maximum 10 MB</small>
+              <FileText size={16} />
+              ADD BOOK
             </span>
 
-            <label
-              className="pdf-upload"
-              htmlFor="book-pdf"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "12px",
-                padding: "14px",
-                border: "1px dashed var(--border-color, #cbd5e1)",
-                borderRadius: "12px",
-                cursor: "pointer",
-                marginTop: "8px",
-              }}
-            >
-              <Upload size={20} />
-              <span>
-                <strong>{pdfFile ? pdfFile.name : "Choose a PDF file"}</strong>
-                <small style={{ display: "block", opacity: 0.7 }}>
+            <input
+              ref={pdfInputRef}
+              id="book-pdf"
+              type="file"
+              accept=".pdf,application/pdf"
+              onChange={handlePdfChange}
+              disabled={isSubmitting}
+              style={{ display: "none" }}
+            />
+
+            <div className="pdf-upload">
+              <div className="pdf-upload-icon">
+                <FileText size={24} />
+              </div>
+
+              <div className="pdf-upload-content">
+                <strong>{pdfFile ? pdfFile.name : "Choose a book PDF"}</strong>
+
+                <span>
                   {pdfFile
                     ? `${(pdfFile.size / (1024 * 1024)).toFixed(2)} MB`
-                    : "Click to browse your computer"}
-                </small>
-              </span>
+                    : "Select a PDF file from your computer · Maximum 10 MB"}
+                </span>
+              </div>
 
-              <input
-                id="book-pdf"
-                type="file"
-                accept=".pdf,application/pdf"
-                onChange={handlePdfChange}
+              <button
+                type="button"
+                className="pdf-upload-button"
+                onClick={() => pdfInputRef.current?.click()}
                 disabled={isSubmitting}
-                hidden
-              />
-
-              {pdfFile && <FileText size={22} />}
-            </label>
+              >
+                <Upload size={16} />
+                {pdfFile ? "Change PDF" : "Choose PDF"}
+              </button>
+            </div>
 
             {pdfFile && (
               <button
                 type="button"
-                onClick={() => {
-                  setPdfFile(null);
-                  const input = document.getElementById(
-                    "book-pdf",
-                  ) as HTMLInputElement | null;
-                  if (input) input.value = "";
-                }}
+                className="pdf-remove-button"
+                onClick={removePdf}
                 disabled={isSubmitting}
-                style={{
-                  marginTop: "8px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "5px",
-                }}
               >
-                <X size={15} />
-                Remove PDF
+                <X size={14} />
+                Remove book
               </button>
             )}
+
+            <p className="field-hint">
+              PDF is optional. Maximum file size: 10 MB.
+            </p>
           </div>
 
           <div className="form-grid">
-            <label className="field-span-two">
-              <span>
-                Book title <i>*</i>
-              </span>
+            <div className="form-field">
+              <label htmlFor="book-title">
+                Book title <span>*</span>
+              </label>
+
               <input
+                id="book-title"
                 className="text-input"
-                name="title"
-                required
-                maxLength={255}
+                type="text"
                 placeholder="The name on the cover"
-              />
-            </label>
-
-            <label className="field-span-two">
-              <span>
-                Author <i>*</i>
-              </span>
-              <input
-                className="text-input"
-                name="author"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
                 required
-                maxLength={160}
+                disabled={isSubmitting}
+              />
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="book-author">
+                Author <span>*</span>
+              </label>
+
+              <input
+                id="book-author"
+                className="text-input"
+                type="text"
                 placeholder="Who wrote it?"
+                value={author}
+                onChange={(event) => setAuthor(event.target.value)}
+                required
+                disabled={isSubmitting}
               />
-            </label>
+            </div>
 
-            <label>
-              <span>Publisher</span>
+            <div className="form-field">
+              <label htmlFor="book-publisher">Publisher</label>
+
               <input
+                id="book-publisher"
                 className="text-input"
-                name="publisher"
-                maxLength={160}
+                type="text"
                 placeholder="Publishing house"
+                value={publisher}
+                onChange={(event) => setPublisher(event.target.value)}
+                disabled={isSubmitting}
               />
-            </label>
+            </div>
 
-            <label>
-              <span>Year published</span>
+            <div className="form-field">
+              <label htmlFor="book-year">Published year</label>
+
               <input
+                id="book-year"
                 className="text-input"
-                name="year"
                 type="number"
                 min="0"
                 max="2200"
-                step="1"
                 placeholder="e.g. 2022"
+                value={year}
+                onChange={(event) => setYear(event.target.value)}
+                disabled={isSubmitting}
               />
-            </label>
+            </div>
 
-            <label>
-              <span>Category</span>
+            <div className="form-field">
+              <label htmlFor="book-category">Category</label>
+
               <select
+                id="book-category"
                 className="text-input"
-                name="category"
-                defaultValue="Fiction"
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+                disabled={isSubmitting}
               >
-                {categories
-                  .filter((item) => item !== "All books")
-                  .map((item) => (
-                    <option key={item}>{item}</option>
-                  ))}
-                <option>Other</option>
+                {categories.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
               </select>
-            </label>
+            </div>
 
-            <label>
-              <span>Language</span>
+            <div className="form-field">
+              <label htmlFor="book-language">Language</label>
+
               <input
+                id="book-language"
                 className="text-input"
-                name="language"
-                defaultValue="English"
-                maxLength={80}
+                type="text"
+                placeholder="English"
+                value={language}
+                onChange={(event) => setLanguage(event.target.value)}
+                disabled={isSubmitting}
               />
-            </label>
+            </div>
 
-            <label className="field-span-two">
-              <span>
-                Description <i>*</i>
-              </span>
+            <div className="form-field field-span-two">
+              <label htmlFor="book-description">
+                Description <span>*</span>
+              </label>
+
               <textarea
-                className="text-input description-input"
-                name="description"
-                required
-                maxLength={20000}
-                rows={3}
+                id="book-description"
+                className="description-input"
                 placeholder="What would you like other readers to know?"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                required
+                rows={4}
+                disabled={isSubmitting}
               />
-            </label>
+            </div>
           </div>
 
           {error && (
-            <p className="form-error" role="alert">
+            <div className="form-error" role="alert">
               {error}
-            </p>
+            </div>
           )}
 
-          <div className="form-submit-row">
-            <span>
-              <i>*</i> Required fields
-            </span>
+          <div className="add-book-actions">
             <button
-              className="button button-dark"
-              type="submit"
+              type="button"
+              className="button button-light"
+              onClick={onClose}
               disabled={isSubmitting}
             >
-              <BookPlus size={16} />
-              {isSubmitting ? "Sharing..." : "Share this book"}
+              Cancel
+            </button>
+
+            <button
+              type="submit"
+              className="button button-dark"
+              disabled={isSubmitting}
+            >
+              <BookPlus size={17} />
+
+              {isSubmitting ? "Publishing..." : "Share book"}
             </button>
           </div>
         </form>
