@@ -103,7 +103,7 @@ export default function AddBookDialog({ onClose, onAdd }: AddBookDialogProps) {
       title: trimmedTitle,
       author: trimmedAuthor,
       publisher: publisher.trim(),
-      publishedYear,
+      publishedYear: String(publishedYear),
       category,
       language: language.trim() || "English",
       description: trimmedDescription,
@@ -121,7 +121,7 @@ export default function AddBookDialog({ onClose, onAdd }: AddBookDialogProps) {
 
       onClose();
     } catch (err) {
-      setError(getApiErrorMessage(err));
+      setError(getApiErrorMessage(err, "Failed to add book. Please try again."));
     } finally {
       setIsSubmitting(false);
     }
@@ -386,3 +386,5 @@ export default function AddBookDialog({ onClose, onAdd }: AddBookDialogProps) {
     </div>
   );
 }
+
+
